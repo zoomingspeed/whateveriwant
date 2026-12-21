@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subsystem generator · Charger Robotics 7174</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#091426;color:#edf4ff;font:16px/1.5 system-ui;color-scheme:dark}
+main{max-width:1320px;margin:auto;padding:3vw}header,.bar,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{letter-spacing:.13em;font-size:.8rem;font-weight:bold;text-transform:uppercase;color:#ffcf53}
+strong{background:#ffcf53;color:#091426;font:italic 900 1.4rem system-ui;padding:3px 14px;transform:skew(-10deg)}
+h1{font-size:clamp(2rem,4vw,3rem);letter-spacing:-.04em;line-height:1.1;margin:24px 0}
+.layout{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;align-items:start}
+section,form{background:#11223b;border:1px solid #314968;border-radius:16px;padding:20px;min-width:0}
+label{display:block;font-size:.9rem;font-weight:600}fieldset{border:0;padding:0;margin:0;min-width:0}
+input,select,textarea,button{border:1px solid #4e6788;background:#0a182d;color:inherit;font:inherit;border-radius:7px;padding:9px}
+input,select,textarea{display:block;width:100%;margin:5px 0 14px}textarea{resize:vertical}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}button{cursor:pointer;padding:7px 12px;font-size:.88rem;font-weight:600}
+button:hover,:focus-visible{outline:2px solid #85ceff}button[aria-pressed=true],#copy{color:#081327;background:#ffcf53;border-color:transparent}
+button:disabled{opacity:.45;cursor:not-allowed}small,p{color:#b2c8e6;font-size:.88rem}p{margin:12px 0 0}
+#error{color:#ffab99;font-weight:bold}.bar{margin:18px 0 10px}#path{flex:1;overflow-wrap:anywhere;color:#95ddff}
+pre{margin:0;background:#050f1f;padding:16px;border-radius:9px;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;font:14px/1.6 Consolas,monospace}
+#preview{height:clamp(290px,53vh,700px)}#command{color:#ffdf87;margin-top:10px}#status{color:#80ebc7}
+[hidden]{display:none!important}#physics{border-bottom:1px solid #314968;padding-bottom:18px;margin-bottom:18px}
+#physics .bar{margin-top:0;justify-content:space-between}a{color:#95ddff}#loads{display:flex;gap:12px;flex-wrap:wrap}#loads label{flex:1;min-width:120px}
+#graph{width:100%;display:block;background:#07152a;border-radius:10px}#badges{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px;margin:10px 0}
+#badges span{padding:8px 11px;background:#1a3454;border-radius:8px;font-size:.82rem;color:#bad1ec}#badges b{display:block;color:white;font-size:1rem;font-variant-numeric:tabular-nums}
+@media(max-width:820px){.layout{grid-template-columns:100%}section,form{padding:14px}main{padding:16px}}
+</style>
+<main>
+<header><strong>7174</strong> Charger Robotics / FRC 2027</header>
+<h1>Subsystem generator</h1>
+<div class="layout">
+<form id="config" onsubmit="return false">
+<label>Base name<input id="base" value="Wrist" spellcheck="false"></label>
+<label>Type<select id="kind"><option>roller</option><option selected>pivot</option><option>elevator</option><option>turret</option><option>flywheel</option><option>sensor</option><option>vision</option><option>superstructure</option></select></label>
+<fieldset id="motor">
+<label>Vendor<select id="vendor"><option>talonfx</option><option>sparkflex</option><option>sparkmax</option><option>talonfxs</option></select></label>
+<label>Motor model<select id="model"><option value="krakenx60">Kraken X60</option><option value="krakenx44">Kraken X44</option><option value="neovortex">NEO Vortex</option><option value="neo">NEO</option><option value="minion">Minion</option></select></label>
+<small>Motor and controller selections are paired automatically. Verify the bus after switching.</small>
+<div class="pair"><label>Leader CAN ID<input id="leader" inputmode="numeric" value="31"></label>
+<label>Follower CAN ID<input id="follower" inputmode="numeric" placeholder="Optional"></label></div>
+<label>CAN bus / port<input id="bus" value="canivore" spellcheck="false"></label>
+<label>Gear ratio · motor turns per output turn<input id="ratio" value="20" inputmode="decimal"></label>
+<label>Open-Loop Ramp (s)<input id="openRamp" inputmode="decimal" placeholder="0 · off (0–5)"></label>
+<label>Closed-Loop Ramp (s)<input id="closedRamp" inputmode="decimal" placeholder="0 · off (0–5)"></label>
+<label>Thermal Cutoff (°C)<input id="cutoff" inputmode="decimal" placeholder="Off · e.g. 80"></label>
+<label id="profileRow">Profile Mode<select id="profile"><option>trapezoidal</option><option>exponential</option></select></label>
+</fieldset>
+<label>Limits / notes<textarea id="notes" rows="2" placeholder="Verify travel and zero before enabling"></textarea></label>
+<small>Notes are header comments, not enforced limits.</small>
+<p id="error" role="alert"></p>
+</form>
+<section>
+<div id="physics">
+<div class="bar"><b>Live Step-Response Preview</b><a id="recalc" href="https://www.reca.lc/arm" target="_blank" rel="noopener">Open in ReCalc ↗</a></div>
+<div id="loads">
+<label>Preview control<select id="loop"><option value="closed">Closed-loop tracking</option><option value="open">Open-loop 6 V step</option></select></label>
+<label>Mass (kg)<input id="mass" inputmode="decimal" value="1"></label>
+<label>Arm length (m)<input id="length" inputmode="decimal" value="0.5"></label>
+<label>Drum radius (m)<input id="radius" inputmode="decimal" value="0.025"></label>
+<label>Inertia (kg·m²)<input id="inertia" inputmode="decimal" value="0.01"></label>
+</div>
+<canvas id="graph" role="img" aria-label="Setpoint and measured output above group supply current over three seconds"></canvas>
+<div id="badges" aria-live="polite"></div>
+<small>Preview only · 12 V, ideal gearing, starter gains, gravity and 80 A stator / 40 A supply limits per motor. Load edits do not change generated code. Settle: within 2% for the remaining ≥0.2 s. Stall margin: torque left after static load at the current limit.</small>
+</div>
+<nav aria-label="File previews" id="tabs"></nav>
+<div class="bar"><code id="path"></code><button id="copy">Copy</button><button id="save">Download</button></div>
+<pre id="preview" tabindex="0"></pre>
+<div class="bar"><b>CLI · dry run</b><small id="status" role="status"></small><button id="copyCmd">Copy command</button><button id="saveCmd">Download .txt</button></div>
+<pre id="command"></pre>
+<p>Run at the template root. Review the diff, IDs, limits and bindings before appending <code>--apply</code>. Superstructure flags configure the roller; review its arm separately.</p>
+</section></div></main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const value = id => $(id).value;
+const ratios = {roller:4, pivot:20, elevator:10, turret:20, flywheel:1, superstructure:4};
+const rev = () => value('vendor').startsWith('spark');
+const profiled = kind => ['pivot','elevator'].includes(kind);
+const positive = s => /^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s) && Number.isFinite(+s) && +s > 0;
+const literal = r => r === 0 ? '0.0' : r < 1e-4 || r >= 1e16 ? r.toExponential().replace(/e-(\d)$/, 'e-0$1')
+                                          : Number.isInteger(r) ? r+'.0' : String(r);
+// WPILib Alpha 8 DCMotor: factory, controller, RPM, N·m, stall A, free A.
+const models = {
+  krakenx60:['KrakenX60','talonfx',6000,7.09,366,2], krakenx44:['KrakenX44','talonfx',7758,4.11,279,2],
+  neovortex:['NeoVortex','sparkflex',6784,3.6,211,3.6], neo:['NEO','sparkmax',5676,2.6,105,1.8],
+  minion:['Minion','talonfxs',7704,3.17,211,2]
+};
+let selected = 0, files = [];
+
+function validate() {
+  const name = value('base');
+  if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) return 'Start with a letter, then use only letters and digits (CLI naming rule).';
+  if (keywords.includes(name)) return 'Choose a name other than a C++ keyword.';
+  if ($('motor').disabled) return '';
+  const ids = [value('leader')];
+  if (value('follower')) ids.push(value('follower'));
+  if (ids.some(id => !/^\d+$/.test(id) || +id > 62) || +ids[0] === +ids[1]) return 'Enter distinct integer CAN IDs from 0 to 62.';
+  if (rev() ? !/^CAN_S[0-4]$/.test(value('bus')) : !/^[a-zA-Z0-9_.-]+$/.test(value('bus'))) return rev() ? 'Use CAN_S0 through CAN_S4.' : 'Use letters, digits, dots, underscores or hyphens for the CAN bus.';
+  if (!positive(value('ratio'))) return 'Gear ratio must be positive and finite.';
+  for (const id of ['openRamp','closedRamp']) {
+    const s = value(id);
+    if (s && (!/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s) || !(+s >= 0 && +s <= 5)))
+      return 'Ramp periods must be finite and in 0–5 seconds.';
+  }
+  if (value('cutoff') && !positive(value('cutoff'))) return 'Thermal cutoff must be positive and finite.';
+  return '';
+}
+
+function command(name, kind) {
+  let cmd = `python scripts/new_subsystem.py --name ${name} --type ${kind}`;
+  if (ratios[kind]) {
+    cmd += ` --vendor ${value('vendor')} --id ${+value('leader')}`;
+    if (value('follower')) cmd += ` --follower-id ${+value('follower')}`;
+    const bus = value('bus');
+    cmd += ` --bus${bus.startsWith('-') ? '=' : ' '}${bus} --ratio ${value('ratio')}`;
+    cmd += ` --motor ${value('model')}`;
+    for (const mode of ['open','closed']) {
+      const seconds = +value(mode+'Ramp');
+      if (seconds) cmd += ` --${mode}-loop-ramp ${literal(seconds)}`;
+    }
+    if (value('cutoff')) cmd += ` --thermal-cutoff ${value('cutoff')}`;
+    if (profiled(kind)) cmd += ` --profile ${value('profile')}`;
+  }
+  if (value('notes')) cmd += ' --notes64 '+btoa(Array.from(new TextEncoder().encode(value('notes')), b=>String.fromCharCode(b)).join(''));
+  return cmd + ' --wire';
+}
+
+function render(name, kind, leader, follower, ratio, child = '') {
+  const member = name[0].toLowerCase() + name.slice(1);
+  const vendor = value('vendor');
+  const used = new Set([leader, follower]);
+  let encoder = 33;
+  while (used.has(encoder)) encoder++;
+  let second = encoder + 1;
+  while (used.has(second)) second++;
+  const variables = {Name:name, member, leader, follower, ratio, encoder, second, bus:value('bus')};
+  const fill = text => text.replace(/@(\w+)@/g, (_, key) => variables[key]);
+  const {header, source, test, wiring} = starters[kind];
+  const motor = hardware[vendor][Number(follower !== null)];
+  const factory = models[value('model')][0];
+  let cpp = source.replace('@include@', motor.include).replace('@model@',`${factory}(${follower === null ? 1 : 2})`)
+    .replace('@hardware@', motor[kind === 'turret' ? 'turret' : kind === 'pivot' ? 'pivot' : 'roller']);
+  if (factory === 'Minion') cpp = cpp.replace('::NEO_JST','::Minion_JST');
+  if (value('cutoff')) cpp = cpp.replace('config.gearRatio = @ratio@;',
+    `config.gearRatio = @ratio@;\n    config.thermalCutoff = wpi::units::celsius_t{${literal(+value('cutoff'))}};`);
+  const open = +value('openRamp'), closed = +value('closedRamp');
+  let rampNote = '';
+  if (ratios[kind] && kind !== 'superstructure' && (open || closed)) {
+    rampNote = `// Motor ramps (s): open ${literal(open)}, closed ${literal(closed)}.\n`;
+    let settings = 'config.gearRatio = @ratio@;';
+    for (const [mode,seconds] of [['open',open],['closed',closed]])
+      if (seconds) settings += `\n    config.${mode}LoopRampPeriod = wpi::units::second_t{${literal(seconds)}};`;
+    cpp = cpp.replace('config.gearRatio = @ratio@;',settings);
+  }
+  if (!child && profiled(kind) && value('profile') === 'exponential') {
+    const [end,unit,v,a] = kind === 'pivot' ? ['.absoluteZeroOffset = zeroReading','turns','0.2_tps','0.5_tr_per_s_sq']
+                                           : ['.positionTolerance = 0.01_m','meters','0.6_mps','1_mps_sq'];
+    cpp = cpp.replace(end+'};', `${end},
+        // EDIT HERE: replace starter gains with measured output characteristics.
+        .exponentialProfile = chargerlib::ExponentialProfileConfig<wpi::units::${unit}>{
+            .maxVoltage = 12_V, .kV = 12_V / ${v}, .kA = 12_V / ${a}}};`);
+  }
+  const base = name + 'Subsystem';
+  const notes = value('notes').split('\n').map(line => `// Note: ${line.replace(/\\\s*$/, '')}\n`).join('');
+  files.push([child+'.hpp', `src/main/include/subsystems/${base}.hpp`, rampNote + (value('notes') ? notes : '') + fill(header)],
+             [child+'.cpp', `src/main/cpp/subsystems/${base}.cpp`, fill(cpp)],
+             [child+' Catch2', `src/test/cpp/${base}Test.cpp`, fill(test)]);
+  if (!child) files.push(['RobotContainer', 'RobotContainer.txt', fill(wiring)]);
+  if (kind === 'superstructure') {
+    let arm = 32;
+    while (used.has(arm) || arm === 33) arm++;
+    render(name+'Roller','roller',leader,follower,ratio,'Roller');
+    render(name+'Arm','pivot',arm,null,'20.0','Arm');
+  }
+}
+
+// Positive rest-to-rest motion. Exponential braking distance integrates dv/dt = -a(1+v/vMax).
+function simulate(kind) {
+  const [, ,rpm,torque,stall,idle] = models[value('model')];
+  const gear = +value('ratio'), count = value('follower') ? 2 : 1, tau = 2*Math.PI;
+  const pivot = kind === 'pivot', lift = kind === 'elevator', speed = ['roller','flywheel'].includes(kind);
+  const mass = +value('mass'), length = +value('length'), radius = +value('radius');
+  const inertia = pivot ? mass*length**2/3 : lift ? mass*radius**2 : +value('inertia');
+  const load = pivot ? mass*9.81*length/2 : lift ? mass*9.81*radius : 0;
+  const scale = lift ? radius : 1/tau, target = speed ? 2 : lift ? .4 : .1;
+  const vmax = lift ? .6 : .2, accel = lift ? 1 : .5, exp = value('profile') === 'exponential';
+  const free = rpm*tau/60/gear, resistance = 12/stall, kt = torque/stall;
+  const available = count*gear*kt*Math.min(80,Math.sqrt(480/resistance));
+  const dt = .0005, samples = [], steps = 6000;
+  const open = value('loop') === 'open', ramp = +value(value('loop')+'Ramp');
+  const slew = ramp ? 12*dt/ramp : Infinity;
+  let applied = 0;
+  let ref = profiled(kind) ? 0 : target, rate = 0, angle = 0, omega = 0, peak = 0, outside = 0;
+  for (let i=0; i<=steps; ++i) {
+    const measured = speed ? omega/tau : angle*scale;
+    // Output-shaft voltage feedback plus model velocity feedforward on rollers.
+    const request = open ? 6 : speed ? .2*(ref-measured)+(12-idle*resistance)*ref*tau/free
+                          : (lift ? 6 : pivot ? 60 : 24)*(ref-measured)/(scale*tau);
+    const emf = (12-idle*resistance)*omega/free;
+    const limited = Math.max(applied-slew,Math.min(applied+slew,request));
+    const raw = (Math.max(-12,Math.min(12,limited))-emf)/resistance;
+    // Solve (emf + R I) I <= 12 V * 40 A, then apply the stator cap.
+    const root = Math.sqrt(emf**2 + 4*resistance*480);
+    const amps = Math.max(-80,(-emf-root)/(2*resistance),Math.min(80,raw,(root-emf)/(2*resistance)));
+    applied = emf+resistance*amps;
+    const supply = count*Math.max(0,applied*amps/12);
+    if (![measured,supply,free,available].every(Number.isFinite) || available <= 0) return null;
+    if (i%10 === 0) samples.push([open ? request : ref,open ? applied : measured,supply]);
+    peak = Math.max(peak,supply);
+    if (open ? Math.abs(applied-request) > .12 : Math.abs(measured-target) > target*.02) outside = i*dt;
+    const gravity = pivot ? load*Math.cos(angle) : load;
+    omega += dt*(count*gear*kt*(amps-idle*omega/free)-gravity)/inertia;
+    angle += dt*omega;
+    if (profiled(kind)) {
+      const stop = pivot ? tau/4 : 1.05/radius;
+      if (angle < 0 || angle > stop) { angle = Math.max(0,Math.min(stop,angle)); omega = 0; }
+      const braking = exp ? vmax/accel*(rate-vmax*Math.log1p(rate/vmax)) : rate*rate/(2*accel);
+      const direction = target-ref <= braking ? -1 : 1;
+      rate = Math.max(0,Math.min(vmax,rate+dt*accel*(direction-(exp ? rate/vmax : 0))));
+      ref = Math.min(target,ref+dt*rate);
+    }
+  }
+  return {samples,peak,free:free*scale,margin:100*(1-load/available),settle:outside+dt,
+          unit:speed ? 'turns/s' : lift ? 'm' : 'turns'};
+}
+
+function preview() {
+  const kind = value('kind');
+  $('physics').hidden = !ratios[kind] || kind === 'superstructure';
+  if ($('physics').hidden) return;
+  $('recalc').href = 'https://www.reca.lc/'+({pivot:'arm',elevator:'linear',flywheel:'flywheel'}[kind] || 'motors');
+  const inputs = kind === 'pivot' ? ['mass','length'] : kind === 'elevator' ? ['mass','radius'] : ['inertia'];
+  for (const field of $('loads').querySelectorAll('input')) field.parentElement.hidden = !inputs.includes(field.id);
+  const canvas = $('graph'), badges = $('badges');
+  const result = !$('error').textContent && inputs.every(id=>positive(value(id))) && simulate(kind);
+  canvas.hidden = !result;
+  if (!result) { badges.textContent = 'Check configuration and positive, realistic load values.'; return; }
+  const {samples,peak,free,margin,settle,unit} = result;
+  const compact = n => Number(n.toPrecision(3));
+  badges.replaceChildren();
+  for (const [label,reading] of [['Est. settle',settle<=2.8 ? settle.toFixed(2)+' s' : 'Not settled'],
+      ['Peak supply',compact(peak)+' A'],['Free speed',compact(free)+(unit==='m'?' m/s':' turns/s')],
+      ['Stall margin',compact(margin)+'%']]) {
+    const badge = document.createElement('span'), number = document.createElement('b');
+    number.textContent = reading; badge.append(label,number); badges.append(badge);
+  }
+  const width = Math.max(280,canvas.clientWidth), density = devicePixelRatio || 1;
+  canvas.width = width*density; canvas.height = 292*density; canvas.style.height = '292px';
+  const ctx = canvas.getContext('2d'); ctx.scale(density,density); ctx.font = '12px system-ui';
+  const x = fraction => 55+fraction*(width-72);
+  function plot(top,height,series) {
+    const values = samples.flatMap(row=>series.map(([index])=>row[index]));
+    const low = Math.min(0,...values), high = Math.max(.001,...values)*1.08;
+    const y = v => top+height*(high-v)/(high-low);
+    ctx.strokeStyle='#273c56'; ctx.fillStyle='#b2c8e6'; ctx.textAlign='right'; ctx.beginPath();
+    for (let i=0;i<=2;i++) {
+      const v = low+(high-low)*i/2;
+      ctx.fillText(compact(v),49,y(v)+4); ctx.moveTo(x(0),y(v)); ctx.lineTo(x(1),y(v));
+    }
+    for (let i=0;i<=3;i++) {ctx.moveTo(x(i/3),top); ctx.lineTo(x(i/3),top+height);}
+    ctx.stroke(); ctx.textAlign='left';
+    let left=12;
+    for (const [index,label,color] of series) {
+      ctx.fillStyle=ctx.strokeStyle=color; ctx.fillText(label,left,top-14); left+=ctx.measureText(label).width+18;
+      ctx.beginPath(); ctx.lineWidth=2; ctx.setLineDash(index===0?[6,4]:[]);
+      samples.forEach((row,i)=>ctx.lineTo(x(i/(samples.length-1)),y(row[index])));
+      ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth=1;
+    }
+  }
+  plot(34,105,[[1,value('loop') === 'open' ? 'Applied (V)' : `Measured (${unit})`,'#80ebc7'],[0,'Setpoint · dashed','#ffcf53']]);
+  plot(180,82,[[2,'Supply current (A)','#86caff']]);
+  ctx.textAlign='center'; for(let i=0;i<=3;i++) ctx.fillText(i+' s',x(i/3),282);
+}
+$('loads').oninput = preview;
+window.addEventListener('resize',preview);
+
+function show(index) {
+  selected = index;
+  Array.from($('tabs').children).forEach((button,i) => button.setAttribute('aria-pressed',i===index));
+  $('path').textContent = files[index]?.[1] || '';
+  $('preview').textContent = files[index]?.[2] || 'Correct the highlighted configuration before generating files.';
+  $('preview').scrollTop = 0;
+  $('status').textContent = '';
+}
+function update(event) {
+  const kind = value('kind');
+  $('motor').hidden = $('motor').disabled = !ratios[kind];
+  $('profileRow').hidden = !profiled(kind);
+  if (event?.target === $('kind')) {
+    $('ratio').value = ratios[kind] || '';
+    $('mass').value = kind === 'elevator' ? 4 : 1;
+    $('inertia').value = kind === 'turret' ? 0.05 : 0.01;
+  }
+  if (event?.target === $('vendor')) {
+    $('model').value = {talonfx:'krakenx60',talonfxs:'neo',sparkflex:'neovortex',sparkmax:'neo'}[value('vendor')];
+    $('bus').value = rev() ? 'CAN_S0' : 'canivore';
+  }
+  if (event?.target === $('model') && !(value('model') === 'neo' && value('vendor') === 'talonfxs')) {
+    const wasRev = rev();
+    $('vendor').value = models[value('model')][1];
+    if (wasRev !== rev()) $('bus').value = rev() ? 'CAN_S0' : 'canivore';
+  }
+  const error = validate();
+  $('error').textContent = error;
+  files = [];
+  $('command').textContent = '';
+  if (!error) {
+    const name = value('base')[0].toUpperCase() + value('base').slice(1);
+    const ratio = literal(+value('ratio'));
+    render(name,kind,+value('leader'),value('follower') ? +value('follower') : null,ratio);
+    $('command').textContent = command(name,kind);
+  }
+  document.querySelectorAll('section > .bar button').forEach(b => b.disabled = !!error);
+  $('tabs').replaceChildren(...files.map(([label],i) => {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.onclick = () => show(i);
+    return button;
+  }));
+  show(selected < files.length ? selected : 0);
+  preview();
+}
+async function copy(id) {
+  try {
+    await navigator.clipboard.writeText($(id).textContent);
+    $('status').textContent = 'Copied';
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents($(id));
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    $('status').textContent = 'Selected — press Ctrl+C or ⌘C';
+  }
+}
+function download(id, filename) {
+  const link = document.createElement('a');
+  link.download = filename;
+  link.href = URL.createObjectURL(new Blob([$(id).textContent],{type:'text/plain;charset=utf-8'}));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),1000);
+}
+$('copy').onclick = () => copy('preview');
+$('copyCmd').onclick = () => copy('command');
+$('save').onclick = () => download('preview',files[selected][1].split('/').pop());
+$('saveCmd').onclick = () => download('command','generate.txt');
+$('config').oninput = update;
+const keywords = `alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t class compl concept const consteval constexpr constinit const_cast continue co_await co_return co_yield decltype default delete do double dynamic_cast else enum explicit export extern false float for friend goto if inline int long mutable namespace new noexcept not not_eq nullptr operator or or_eq private protected public register reinterpret_cast requires return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true try typedef typeid typename union unsigned using virtual void volatile wchar_t while xor xor_eq`.split(' ');
+// Embedded new_subsystem.render snapshots, with parameterized hardware and names.
+const hardware = {
+  "talonfx": [
+    {
+      "include": "#include \"chargerlib/vendors/ctre/TalonFXMotorIO.hpp\"",
+      "model": "KrakenX60(1)",
+      "roller": "        const ::ctre::phoenix6::CANBus bus{\"@bus@\"};\n        motor = std::make_unique<chargerlib::ctre::TalonFXMotorIO>(@leader@, bus, config);\n",
+      "pivot": "        const ::ctre::phoenix6::CANBus bus{\"@bus@\"};\n        motor = std::make_unique<chargerlib::ctre::TalonFXMotorIO>(@leader@, bus, config);\n        encoder = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n",
+      "turret": "        const ::ctre::phoenix6::CANBus bus{\"@bus@\"};\n        motor = std::make_unique<chargerlib::ctre::TalonFXMotorIO>(@leader@, bus, config);\n        encoderA = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n        encoderB = std::make_unique<chargerlib::ctre::CANcoderIO>(@second@, bus); // EDIT HERE\n"
+    },
+    {
+      "include": "#include \"chargerlib/vendors/ctre/TalonFXMotorIO.hpp\"",
+      "model": "KrakenX60(2)",
+      "roller": "        const ::ctre::phoenix6::CANBus bus{\"@bus@\"};\n        motor = std::make_unique<chargerlib::ctre::TalonFXMotorIO>(@leader@, bus, config, std::vector<chargerlib::MotorFollower>{{@follower@, false}});\n",
+      "pivot": "        const ::ctre::phoenix6::CANBus bus{\"@bus@\"};\n        motor = std::make_unique<chargerlib::ctre::TalonFXMotorIO>(@leader@, bus, config, std::vector<chargerlib::MotorFollower>{{@follower@, false}});\n        encoder = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n",
+      "turret": "        const ::ctre::phoenix6::CANBus bus{\"@bus@\"};\n        motor = std::make_unique<chargerlib::ctre::TalonFXMotorIO>(@leader@, bus, config, std::vector<chargerlib::MotorFollower>{{@follower@, false}});\n        encoderA = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n        encoderB = std::make_unique<chargerlib::ctre::CANcoderIO>(@second@, bus); // EDIT HERE\n"
+    }
+  ],
+  "talonfxs": [
+    {
+      "include": "#include \"chargerlib/vendors/ctre/TalonFXSMotorIO.hpp\"",
+      "model": "NEO(1)",
+      "roller": "        const ::ctre::phoenix6::CANBus bus{\"@bus@\"};\n        motor = std::make_unique<chargerlib::ctre::TalonFXSMotorIO>(@leader@, bus, config, std::vector<chargerlib::MotorFollower>{}, ::ctre::phoenix6::signals::MotorArrangementValue::NEO_JST);\n",
+      "pivot": "        const ::ctre::phoenix6::CANBus bus{\"@bus@\"};\n        motor = std::make_unique<chargerlib::ctre::TalonFXSMotorIO>(@leader@, bus, config, std::vector<chargerlib::MotorFollower>{}, ::ctre::phoenix6::signals::MotorArrangementValue::NEO_JST);\n        encoder = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n",
+      "turret": "        const ::ctre::phoenix6::CANBus bus{\"@bus@\"};\n        motor = std::make_unique<chargerlib::ctre::TalonFXSMotorIO>(@leader@, bus, config, std::vector<chargerlib::MotorFollower>{}, ::ctre::phoenix6::signals::MotorArrangementValue::NEO_JST);\n        encoderA = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n        encoderB = std::make_unique<chargerlib::ctre::CANcoderIO>(@second@, bus); // EDIT HERE\n"
+    },
+    {
+      "include": "#include \"chargerlib/vendors/ctre/TalonFXSMotorIO.hpp\"",
+      "model": "NEO(2)",
+      "roller": "        const ::ctre::phoenix6::CANBus bus{\"@bus@\"};\n        motor = std::make_unique<chargerlib::ctre::TalonFXSMotorIO>(@leader@, bus, config, std::vector<chargerlib::MotorFollower>{{@follower@, false}}, ::ctre::phoenix6::signals::MotorArrangementValue::NEO_JST);\n",
+      "pivot": "        const ::ctre::phoenix6::CANBus bus{\"@bus@\"};\n        motor = std::make_unique<chargerlib::ctre::TalonFXSMotorIO>(@leader@, bus, config, std::vector<chargerlib::MotorFollower>{{@follower@, false}}, ::ctre::phoenix6::signals::MotorArrangementValue::NEO_JST);\n        encoder = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n",
+      "turret": "        const ::ctre::phoenix6::CANBus bus{\"@bus@\"};\n        motor = std::make_unique<chargerlib::ctre::TalonFXSMotorIO>(@leader@, bus, config, std::vector<chargerlib::MotorFollower>{{@follower@, false}}, ::ctre::phoenix6::signals::MotorArrangementValue::NEO_JST);\n        encoderA = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n        encoderB = std::make_unique<chargerlib::ctre::CANcoderIO>(@second@, bus); // EDIT HERE\n"
+    }
+  ],
+  "sparkflex": [
+    {
+      "include": "#include \"chargerlib/vendors/rev/SparkMotorIO.hpp\"",
+      "model": "NeoVortex(1)",
+      "roller": "        const wpi::CANPort port = wpi::CANPort::@bus@;\n        motor = std::make_unique<chargerlib::rev::SparkFlexMotorIO>(port, @leader@, config);\n",
+      "pivot": "        const wpi::CANPort port = wpi::CANPort::@bus@;\n        const ::ctre::phoenix6::CANBus bus{\"canivore\"};\n        motor = std::make_unique<chargerlib::rev::SparkFlexMotorIO>(port, @leader@, config);\n        encoder = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n",
+      "turret": "        const wpi::CANPort port = wpi::CANPort::@bus@;\n        const ::ctre::phoenix6::CANBus bus{\"canivore\"};\n        motor = std::make_unique<chargerlib::rev::SparkFlexMotorIO>(port, @leader@, config);\n        encoderA = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n        encoderB = std::make_unique<chargerlib::ctre::CANcoderIO>(@second@, bus); // EDIT HERE\n"
+    },
+    {
+      "include": "#include \"chargerlib/vendors/rev/SparkMotorIO.hpp\"",
+      "model": "NeoVortex(2)",
+      "roller": "        const wpi::CANPort port = wpi::CANPort::@bus@;\n        motor = std::make_unique<chargerlib::rev::SparkFlexMotorIO>(port, @leader@, config, std::vector<chargerlib::MotorFollower>{{@follower@, false}});\n",
+      "pivot": "        const wpi::CANPort port = wpi::CANPort::@bus@;\n        const ::ctre::phoenix6::CANBus bus{\"canivore\"};\n        motor = std::make_unique<chargerlib::rev::SparkFlexMotorIO>(port, @leader@, config, std::vector<chargerlib::MotorFollower>{{@follower@, false}});\n        encoder = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n",
+      "turret": "        const wpi::CANPort port = wpi::CANPort::@bus@;\n        const ::ctre::phoenix6::CANBus bus{\"canivore\"};\n        motor = std::make_unique<chargerlib::rev::SparkFlexMotorIO>(port, @leader@, config, std::vector<chargerlib::MotorFollower>{{@follower@, false}});\n        encoderA = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n        encoderB = std::make_unique<chargerlib::ctre::CANcoderIO>(@second@, bus); // EDIT HERE\n"
+    }
+  ],
+  "sparkmax": [
+    {
+      "include": "#include \"chargerlib/vendors/rev/SparkMotorIO.hpp\"",
+      "model": "NEO(1)",
+      "roller": "        const wpi::CANPort port = wpi::CANPort::@bus@;\n        motor = std::make_unique<chargerlib::rev::SparkMaxMotorIO>(port, @leader@, config);\n",
+      "pivot": "        const wpi::CANPort port = wpi::CANPort::@bus@;\n        const ::ctre::phoenix6::CANBus bus{\"canivore\"};\n        motor = std::make_unique<chargerlib::rev::SparkMaxMotorIO>(port, @leader@, config);\n        encoder = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n",
+      "turret": "        const wpi::CANPort port = wpi::CANPort::@bus@;\n        const ::ctre::phoenix6::CANBus bus{\"canivore\"};\n        motor = std::make_unique<chargerlib::rev::SparkMaxMotorIO>(port, @leader@, config);\n        encoderA = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n        encoderB = std::make_unique<chargerlib::ctre::CANcoderIO>(@second@, bus); // EDIT HERE\n"
+    },
+    {
+      "include": "#include \"chargerlib/vendors/rev/SparkMotorIO.hpp\"",
+      "model": "NEO(2)",
+      "roller": "        const wpi::CANPort port = wpi::CANPort::@bus@;\n        motor = std::make_unique<chargerlib::rev::SparkMaxMotorIO>(port, @leader@, config, std::vector<chargerlib::MotorFollower>{{@follower@, false}});\n",
+      "pivot": "        const wpi::CANPort port = wpi::CANPort::@bus@;\n        const ::ctre::phoenix6::CANBus bus{\"canivore\"};\n        motor = std::make_unique<chargerlib::rev::SparkMaxMotorIO>(port, @leader@, config, std::vector<chargerlib::MotorFollower>{{@follower@, false}});\n        encoder = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n",
+      "turret": "        const wpi::CANPort port = wpi::CANPort::@bus@;\n        const ::ctre::phoenix6::CANBus bus{\"canivore\"};\n        motor = std::make_unique<chargerlib::rev::SparkMaxMotorIO>(port, @leader@, config, std::vector<chargerlib::MotorFollower>{{@follower@, false}});\n        encoderA = std::make_unique<chargerlib::ctre::CANcoderIO>(@encoder@, bus); // EDIT HERE\n        encoderB = std::make_unique<chargerlib::ctre::CANcoderIO>(@second@, bus); // EDIT HERE\n"
+    }
+  ]
+};
+const starters = {
+  "roller": {
+    "header": "#pragma once\n\n// Starter 1: hold a button to spin a roller. Release it to cut power.\n#include <memory>\n\n#include \"chargerlib/core/ConnectionAlertMonitor.hpp\"\n#include \"chargerlib/core/MotorIOSim.hpp\"\n#include \"chargerlib/core/TunableNumber.hpp\"\n#include \"chargerlib/mechanisms/RollerMechanism.hpp\"\n#include \"wpi/commands2/CommandPtr.hpp\"\n#include \"wpi/commands2/SubsystemBase.hpp\"\n\nnamespace subsystems {\nclass @Name@Subsystem final : public wpi::cmd::SubsystemBase {\npublic:\n    explicit @Name@Subsystem(chargerlib::BatterySimManager& battery);\n    ~@Name@Subsystem() override;\n    void Periodic() override;\n    void SimulationPeriodic() override;\n\n    void RunIntake();\n    void Stop();\n    wpi::cmd::CommandPtr IntakeCommand();\n    wpi::cmd::CommandPtr StopCommand();\n    const chargerlib::RollerState& State() const { return roller->GetState(); }\n    const chargerlib::MotorInputs& Inputs() const { return roller->GetInputs(); }\n\nprivate:\n    // EDIT HERE: start at 2 turns/sec. Enable live tuning only during practice.\n    static constexpr bool tuningEnabled = false;\n    chargerlib::TunableNumber speed{\"@Name@/TurnsPerSecond\", 2.0, tuningEnabled};\n    chargerlib::ConnectionAlertMonitor alerts;\n    // Declare the owner first so it outlives the roller that borrows it.\n    std::unique_ptr<chargerlib::MotorIO> motor;\n    chargerlib::MotorIOSim* sim = nullptr; // Same motor, not a second one.\n    std::unique_ptr<chargerlib::RollerMechanism> roller;\n};\n}  // namespace subsystems\n",
+    "source": "#include \"subsystems/@Name@Subsystem.hpp\"\n\n#include <algorithm>\n@include@\n#include <vector>\n#include \"wpi/driverstation/RobotState.hpp\"\n#include \"wpi/framework/RobotBase.hpp\"\n\nnamespace subsystems {\n@Name@Subsystem::@Name@Subsystem(chargerlib::BatterySimManager& battery) {\n    using namespace wpi::units::literals;\n    // EDIT HERE: match the CAN ID, bus, direction and motor turns per roller turn.\n    chargerlib::MotorConfig config{};\n    config.gearRatio = @ratio@;\n    config.inverted = false;\n\n    // Speed is measured at the roller. Estimate the voltage needed for 1 turn/sec.\n    const auto model = wpi::math::DCMotor::@model@;\n    config.velocity.kV = model.Voltage({}, config.gearRatio * 1_tps) / 1_tps;\n    if (wpi::RobotBase::IsReal()) {\n@hardware@    } else {\n        // SIM: the last argument registers live current. Robot updates the shared\n        // battery once per loop; don't register this motor a second time!\n        motor = std::make_unique<chargerlib::MotorIOSim>(model, 0.01_kg_sq_m, config, battery);\n        sim = static_cast<chargerlib::MotorIOSim*>(motor.get());\n    }\n    // Both paths now speak the same language. ChargerLib logs speed and target\n    // under this folder; 0.1 turns/sec is how close counts as on speed.\n    roller = std::make_unique<chargerlib::RollerMechanism>(\n        *motor, chargerlib::RollerConfig{\"/Subsystems/@Name@\", 0.1_tps});\n}\n\n@Name@Subsystem::~@Name@Subsystem() = default;\n\n// WPILib calls this every loop, even when no button is pressed.\nvoid @Name@Subsystem::Periodic() {\n    roller->Periodic();\n    alerts.Update(\"@Name@ motor\", Inputs().connected);\n}\n\nvoid @Name@Subsystem::SimulationPeriodic() {\n    using namespace wpi::units::literals;\n    if (sim) sim->Step(20_ms); // Advance the pretend motor by one robot loop.\n}\n\n// Read the knob every loop so practice changes take effect while spinning.\nvoid @Name@Subsystem::RunIntake() {\n    if (wpi::RobotState::IsDisabled()) return Stop();\n    roller->SetVelocity(wpi::units::turns_per_second_t{std::clamp(speed.Get(), 0.0, 5.0)});\n}\n\nvoid @Name@Subsystem::Stop() { roller->Stop(); }\n\n// RunEnd reserves this subsystem and stops it on release OR interruption.\nwpi::cmd::CommandPtr @Name@Subsystem::IntakeCommand() {\n    return RunEnd([this] { RunIntake(); }, [this] { Stop(); });\n}\n\nwpi::cmd::CommandPtr @Name@Subsystem::StopCommand() {\n    return RunOnce([this] { Stop(); });\n}\n}  // namespace subsystems\n",
+    "test": "#include \"subsystems/@Name@Subsystem.hpp\"\n#include \"SubsystemTelemetry.hpp\"\n#include <catch2/catch_test_macros.hpp>\n\nTEST_CASE(\"@Name@: desktop startup\", \"[generated]\") {\n    using Subject = subsystems::@Name@Subsystem;\n    robot::RegisterSubsystemTelemetry(\"/@Name@\");\n    chargerlib::BatterySimManager battery;\n    Subject subject{battery};\n    subject.Periodic();\n    CHECK(subject.Inputs().connected);\n}\n",
+    "wiring": "// RobotContainer.hpp - includes\n#include \"subsystems/@Name@Subsystem.hpp\"\n// Below batterySim\nsubsystems::@Name@Subsystem @member@Subsystem{batterySim};\n// RobotContainer.cpp - ConfigureBindings(), below auto teleop\n(teleop && joystick.RightBumper()).WhileTrue(@member@Subsystem.IntakeCommand());\n"
+  },
+  "pivot": {
+    "header": "#pragma once\n\n// Starter 2: a wrist that speeds up and slows down instead of jumping to a target.\n#include <memory>\n\n#include \"chargerlib/core/ConnectionAlertMonitor.hpp\"\n#include \"chargerlib/core/ArmMotorIOSim.hpp\"\n#include \"chargerlib/core/TunableNumber.hpp\"\n#include \"RobotComponent.hpp\"\n#include \"chargerlib/mechanisms/ProfiledPivotMechanism.hpp\"\n#include \"wpi/commands2/CommandPtr.hpp\"\n#include \"wpi/commands2/SubsystemBase.hpp\"\n#include \"wpi/smartdashboard/Mechanism2d.hpp\"\n#include \"wpi/util/Alert.hpp\"\n\nnamespace subsystems {\nclass @Name@Subsystem final : public wpi::cmd::SubsystemBase {\npublic:\n    explicit @Name@Subsystem(chargerlib::BatterySimManager& battery);\n    ~@Name@Subsystem() override;\n    void Periodic() override;\n    void SimulationPeriodic() override;\n\n    static constexpr wpi::units::turn_t stowAngle{0.02}; // EDIT HERE: parked angle\n    bool TuningEnabled() const { return kp.IsEnabled(); }\n    void SetGoal(wpi::units::turn_t angle);\n    void Stop();\n    bool IsCalibrated() const { return pivot->IsCalibrated(); }\n    wpi::cmd::CommandPtr GoToAngleCommand(wpi::units::turn_t angle);\n    wpi::cmd::CommandPtr StowCommand();\n    const chargerlib::PivotState& State() const { return pivot->GetState(); }\n\nprivate:\n    // EDIT HERE: CANcoder reading at mechanical zero, in turns. The pivot\n    // subtracts this once; don't also subtract it in the CANcoder settings.\n    static constexpr wpi::units::turn_t zeroReading{0.125};\n    static constexpr bool tuningEnabled = false;\n    chargerlib::TunableNumber kp{\"@Name@/kP\", 60.0, tuningEnabled};\n    chargerlib::TunableNumber ki{\"@Name@/kI\", 0.0, tuningEnabled};\n    chargerlib::TunableNumber kd{\"@Name@/kD\", 0.0, tuningEnabled};\n    robot::RobotComponent component;\n    chargerlib::ConnectionAlertMonitor alerts;\n    wpi::util::Alert calibrationAlert{\"ChargerLib\", \"@Name@Calibration\",\n                                      \"@Name@ angle not calibrated\", wpi::util::Alert::Level::MEDIUM};\n    wpi::Mechanism2d canvas{2, 2};\n    std::unique_ptr<chargerlib::MotorIO> motor;\n    std::unique_ptr<chargerlib::AbsoluteEncoderIO> encoder;\n    // These point into the owners above only in simulation.\n    chargerlib::ArmMotorIOSim* simMotor = nullptr;\n    chargerlib::AbsoluteEncoderIOSim* simEncoder = nullptr;\n    // Keep this last: it borrows the sensors, motor and drawing above.\n    std::unique_ptr<chargerlib::ProfiledPivotMechanism> pivot;\n};\n}  // namespace subsystems\n",
+    "source": "#include \"subsystems/@Name@Subsystem.hpp\"\n\n#include \"SubsystemTelemetry.hpp\"\n#include \"chargerlib/vendors/ctre/CANcoderIO.hpp\"\n@include@\n#include <vector>\n#include \"wpi/driverstation/RobotState.hpp\"\n#include \"wpi/framework/RobotBase.hpp\"\n#include \"wpi/smartdashboard/MechanismLigament2d.hpp\"\n#include \"wpi/telemetry/Telemetry.hpp\"\n\nnamespace subsystems {\n@Name@Subsystem::@Name@Subsystem(chargerlib::BatterySimManager& battery) {\n    using namespace wpi::units::literals;\n    robot::RegisterSubsystemTelemetry(\"/Subsystems/@Name@\");\n    // EDIT HERE: measure the safe range INSIDE the physical stops. One turn\n    // is 360 degrees. Soft limits restrict requests, not momentum or gravity.\n    chargerlib::PivotConfig limits{\n        .telemetryRoot = \"/Subsystems/@Name@\",\n        .minPosition = 0_tr,\n        .maxPosition = 0.25_tr, // 90 degrees\n        .constraints = {0.2_tps, 0.5_tr_per_s_sq}, // speed, then acceleration\n        .positionTolerance = 0.005_tr,\n        .absoluteZeroOffset = zeroReading};\n\n    // EDIT HERE: motor turns per arm turn. Check that both sensors increase\n    // when the arm goes up. Tune the position gain before using a loaded arm.\n    chargerlib::MotorConfig config{};\n    config.gearRatio = @ratio@;\n    config.inverted = false;\n    config.position.kP = kp.Get() * 1_V / 1_tr;\n    if (wpi::RobotBase::IsReal()) {\n@hardware@    } else {\n        // SIM: passing the shared battery automatically registers current.\n        const chargerlib::ArmSimConfig arm{1_kg, 0.5_m, 0_tr, 0.25_tr, 0_tr};\n        motor = std::make_unique<chargerlib::ArmMotorIOSim>(\n            wpi::math::DCMotor::@model@, arm, config, battery);\n        simMotor = static_cast<chargerlib::ArmMotorIOSim*>(motor.get());\n        encoder = std::make_unique<chargerlib::AbsoluteEncoderIOSim>();\n        simEncoder = static_cast<chargerlib::AbsoluteEncoderIOSim*>(encoder.get());\n        simEncoder->SetConnected(true);\n        simEncoder->SetPosition(zeroReading); // Arm starts horizontal, not at raw zero.\n    }\n\n    // The root is the hinge. The pivot rotates the drawn line using the\n    // measured angle, so a stalled arm doesn't look like it reached its goal.\n    auto* arm = canvas.GetRoot(\"Hinge\", 0.5, 0.5)->Append<wpi::MechanismLigament2d>(\"Arm\", 0.5, 0_deg);\n    pivot = std::make_unique<chargerlib::ProfiledPivotMechanism>(*motor, limits, encoder.get(), arm);\n}\n\n@Name@Subsystem::~@Name@Subsystem() = default;\n\nvoid @Name@Subsystem::Periodic() {\n    using namespace wpi::units::literals;\n    if constexpr (tuningEnabled) {\n        const bool p = kp.HasChanged(), i = ki.HasChanged(), d = kd.HasChanged();\n        if (p || i || d) {\n            chargerlib::PositionGains gains{};\n            gains.kP = decltype(gains.kP){kp.Get()};\n            gains.kI = decltype(gains.kI){ki.Get()};\n            gains.kD = decltype(gains.kD){kd.Get()};\n            motor->UpdateGains(gains, {});\n        }\n    }\n    pivot->Periodic(20_ms); // Reads both sensors and moves the target one step.\n    wpi::telemetry::Log(\"/Subsystems/@Name@/TuningEnabled\", TuningEnabled());\n    wpi::telemetry::Log(\"/Subsystems/@Name@/kP\", kp.Get());\n    wpi::telemetry::Log(\"/Subsystems/@Name@/kI\", ki.Get());\n    wpi::telemetry::Log(\"/Subsystems/@Name@/kD\", kd.Get());\n    alerts.Update(\"@Name@ motor\", pivot->GetInputs().connected);\n    chargerlib::AbsoluteEncoderInputs absolute{};\n    encoder->UpdateInputs(absolute);\n    alerts.Update(\"@Name@ encoder\", absolute.connected);\n    const auto pose = [](wpi::units::turn_t angle) {\n        return wpi::math::Pose3d{0_m, 0_m, 0.5_m, wpi::math::Rotation3d{0_rad, -angle, 0_rad}};\n    };\n    component.Log(pose(State().measuredPosition), pose(State().setpointPosition));\n    calibrationAlert.Set(!IsCalibrated());\n    wpi::telemetry::Log(\"@Name@\", canvas);\n}\n\nvoid @Name@Subsystem::SimulationPeriodic() {\n    using namespace wpi::units::literals;\n    if (!simMotor) return;\n    simMotor->Step(20_ms);\n    // Both pretend sensors must see the same shaft, not the requested goal.\n    chargerlib::MotorInputs shaft;\n    simMotor->UpdateInputs(shaft);\n    simEncoder->SetPosition(shaft.position + zeroReading);\n    simEncoder->SetVelocity(shaft.velocity);\n}\n\nvoid @Name@Subsystem::SetGoal(wpi::units::turn_t angle) {\n    if (!IsCalibrated() || wpi::RobotState::IsDisabled()) return Stop();\n    pivot->SetGoal(angle);\n}\n\nvoid @Name@Subsystem::Stop() { pivot->Stop(); }\n\n// Hold the button to move and hold position. Release cuts motor power!\n// Support a real arm before testing. A missing startup angle requires a\n// fresh button press after calibration; never replay an old goal.\nwpi::cmd::CommandPtr @Name@Subsystem::GoToAngleCommand(wpi::units::turn_t angle) {\n    return StartEnd([this, angle] {\n        wpi::telemetry::Log(\"/Subsystems/@Name@/RequestedTurns\", angle.value());\n        wpi::telemetry::Log(\"/Subsystems/@Name@/Action\", std::string_view{\n            IsCalibrated() && !wpi::RobotState::IsDisabled() ? \"Start\" : \"Rejected\"});\n        SetGoal(angle);\n    }, [this] { Stop(); }).FinallyDo([](bool interrupted) {\n        wpi::telemetry::Log(\"/Subsystems/@Name@/Action\", std::string_view{interrupted ? \"Interrupted\" : \"Completed\"});\n    });\n}\n\nwpi::cmd::CommandPtr @Name@Subsystem::StowCommand() {\n    return GoToAngleCommand(stowAngle);\n}\n}  // namespace subsystems\n",
+    "test": "#include \"subsystems/@Name@Subsystem.hpp\"\n#include \"SubsystemTelemetry.hpp\"\n#include <catch2/catch_test_macros.hpp>\n\nTEST_CASE(\"@Name@: desktop startup\", \"[generated]\") {\n    using Subject = subsystems::@Name@Subsystem;\n    robot::RegisterSubsystemTelemetry(\"/@Name@\");\n    chargerlib::BatterySimManager battery;\n    Subject subject{battery};\n    subject.Periodic();\n    CHECK(subject.IsCalibrated());\n}\n",
+    "wiring": "// RobotContainer.hpp - includes\n#include \"subsystems/@Name@Subsystem.hpp\"\n// Below batterySim\nsubsystems::@Name@Subsystem @member@Subsystem{batterySim};\n// RobotContainer.cpp - ConfigureBindings(), below auto teleop\n(teleop && joystick.RightBumper()).WhileTrue(@member@Subsystem.GoToAngleCommand(wpi::units::turn_t{0.1}));\n"
+  },
+  "elevator": {
+    "header": "#pragma once\n\n// Starter 6: a single-stage carriage. Establish physical zero before enabling.\n#include <memory>\n#include \"RobotComponent.hpp\"\n#include \"chargerlib/core/ConnectionAlertMonitor.hpp\"\n#include \"chargerlib/core/ElevatorMotorIOSim.hpp\"\n#include \"chargerlib/core/TunableNumber.hpp\"\n#include \"chargerlib/mechanisms/ProfiledLinearMechanism.hpp\"\n#include \"wpi/commands2/CommandPtr.hpp\"\n#include \"wpi/commands2/SubsystemBase.hpp\"\n#include \"wpi/smartdashboard/Mechanism2d.hpp\"\n\nnamespace subsystems {\nclass @Name@Subsystem final : public wpi::cmd::SubsystemBase {\npublic:\n    explicit @Name@Subsystem(chargerlib::BatterySimManager& battery);\n    ~@Name@Subsystem() override;\n    void Periodic() override;\n    void SimulationPeriodic() override;\n    void SetGoal(wpi::units::meter_t height);\n    void Stop();\n    bool AtGoal() const;\n    const chargerlib::LinearState& State() const { return lift->GetState(); }\n    wpi::cmd::CommandPtr GoToHeightCommand(wpi::units::meter_t height);\n    wpi::cmd::CommandPtr StopCommand();\n\nprivate:\n    static constexpr bool tuningEnabled = false;\n    chargerlib::TunableNumber kp{\"@Name@/kP\", 6.0, tuningEnabled};\n    chargerlib::ConnectionAlertMonitor alerts;\n    robot::RobotComponent component;\n    wpi::Mechanism2d canvas{1, 1.5};\n    std::unique_ptr<chargerlib::MotorIO> motor;\n    chargerlib::ElevatorMotorIOSim* sim = nullptr;\n    std::unique_ptr<chargerlib::ProfiledLinearMechanism> lift;\n};\n}  // namespace subsystems",
+    "source": "#include \"subsystems/@Name@Subsystem.hpp\"\n\n#include <cmath>\n#include <numbers>\n#include \"SubsystemTelemetry.hpp\"\n@include@\n#include <vector>\n#include \"wpi/driverstation/RobotState.hpp\"\n#include \"wpi/framework/RobotBase.hpp\"\n#include \"wpi/smartdashboard/MechanismLigament2d.hpp\"\n\nnamespace subsystems {\nusing namespace wpi::units::literals;\nusing wpi::telemetry::Log;\n\n@Name@Subsystem::@Name@Subsystem(chargerlib::BatterySimManager& battery) {\n    robot::RegisterSubsystemTelemetry(\"/Subsystems/@Name@\");\n    // EDIT HERE: drum radius, carriage mass, hard stops, safe travel and gearing.\n    constexpr auto radius = 0.025_m;\n    const chargerlib::LinearConfig limits{\n        .telemetryRoot = \"/Subsystems/@Name@\", .minPosition = 0_m, .maxPosition = 1_m,\n        .metersPerTurn = 2 * std::numbers::pi * radius,\n        .constraints = {0.6_mps, 1_mps_sq}, .positionTolerance = 0.01_m};\n    chargerlib::MotorConfig config{};\n    config.gearRatio = @ratio@;\n    config.position.kP = kp.Get() * 1_V / 1_tr;\n    if (wpi::RobotBase::IsReal()) {\n@hardware@    } else {\n        const chargerlib::ElevatorSimConfig carriage{4_kg, radius, 0_m, 1.05_m, 0_m};\n        motor = std::make_unique<chargerlib::ElevatorMotorIOSim>(\n            wpi::math::DCMotor::@model@, carriage, config, battery);\n        sim = static_cast<chargerlib::ElevatorMotorIOSim*>(motor.get());\n    }\n    auto* rail = canvas.GetRoot(\"Base\", 0.5, 0.1)->Append<wpi::MechanismLigament2d>(\"Carriage\", 0, 90_deg);\n    lift = std::make_unique<chargerlib::ProfiledLinearMechanism>(*motor, limits, rail);\n}\n\n@Name@Subsystem::~@Name@Subsystem() = default;\n\nvoid @Name@Subsystem::Periodic() {\n    if (kp.HasChanged()) {\n        chargerlib::PositionGains gains{};\n        gains.kP = kp.Get() * 1_V / 1_tr;\n        motor->UpdateGains(gains, {});\n    }\n    lift->Periodic(20_ms);\n    alerts.Update(\"@Name@ motor\", lift->GetInputs().connected);\n    Log(\"/Subsystems/@Name@/Disconnected\", !lift->GetInputs().connected);\n    Log(\"@Name@\", canvas);\n    component.Log({0_m, 0_m, State().measuredPosition, {}}, {0_m, 0_m, State().setpointPosition, {}});\n}\n\nvoid @Name@Subsystem::SimulationPeriodic() {\n    if (sim) sim->Step(20_ms);\n}\n\nvoid @Name@Subsystem::SetGoal(wpi::units::meter_t height) {\n    Log(\"/Subsystems/@Name@/RequestedMeters\", height.value());\n    if (wpi::RobotState::IsDisabled() || !std::isfinite(height.value())) {\n        Stop();\n        Log(\"/Subsystems/@Name@/Action\", std::string_view{\"Rejected\"});\n        return;\n    }\n    Log(\"/Subsystems/@Name@/Action\", std::string_view{\"Start\"});\n    lift->SetGoal(height);\n}\n\nvoid @Name@Subsystem::Stop() {\n    lift->Stop();\n    Log(\"/Subsystems/@Name@/Action\", std::string_view{\"Stop\"});\n}\n\nbool @Name@Subsystem::AtGoal() const { return lift->AtGoal(0.01_m); }\n\nwpi::cmd::CommandPtr @Name@Subsystem::GoToHeightCommand(wpi::units::meter_t height) {\n    return StartEnd([this, height] { SetGoal(height); }, [this] { Stop(); }).FinallyDo([](bool interrupted) {\n        Log(\"/Subsystems/@Name@/Action\", std::string_view{interrupted ? \"Interrupted\" : \"Completed\"});\n    });\n}\n\nwpi::cmd::CommandPtr @Name@Subsystem::StopCommand() {\n    return RunOnce([this] { Stop(); });\n}\n}  // namespace subsystems",
+    "test": "#include \"subsystems/@Name@Subsystem.hpp\"\n#include \"SubsystemTelemetry.hpp\"\n#include <catch2/catch_test_macros.hpp>\n\nTEST_CASE(\"@Name@: desktop startup\", \"[generated]\") {\n    using Subject = subsystems::@Name@Subsystem;\n    robot::RegisterSubsystemTelemetry(\"/@Name@\");\n    chargerlib::BatterySimManager battery;\n    Subject subject{battery};\n    subject.Periodic();\n    CHECK(!subject.AtGoal());\n}\n",
+    "wiring": "// RobotContainer.hpp - includes\n#include \"subsystems/@Name@Subsystem.hpp\"\n// Below batterySim\nsubsystems::@Name@Subsystem @member@Subsystem{batterySim};\n// RobotContainer.cpp - ConfigureBindings(), below auto teleop\n(teleop && joystick.RightBumper()).WhileTrue(@member@Subsystem.GoToHeightCommand(wpi::units::meter_t{0.4}));\n"
+  },
+  "sensor": {
+    "header": "#pragma once\n\n// Starter 3: IO means input/output. This example reads a two-switch part\n// detector. Only Real needs to know how the device is wired.\n#include <cstdint>\n#include <memory>\n#include <span>\n#include <string_view>\n\n#include \"chargerlib/core/StructLogger.hpp\"\n#include \"wpi/commands2/SubsystemBase.hpp\"\n#include \"wpi/util/struct/Struct.hpp\"\n\nnamespace @Name@_sensor {\n// EDIT HERE: one snapshot of everything the robot needs from your device.\nstruct Inputs {\n    bool entryBlocked = false;\n    bool exitBlocked = false;\n};\n}  // namespace @Name@_sensor\n\n// WPILib needs a recipe to turn the snapshot into bytes and back. Keep this\n// outside the namespace and BEFORE the first StructLogger<Inputs> below.\ntemplate <>\nstruct wpi::util::Struct<@Name@_sensor::Inputs> {\n    // EDIT HERE: give each new format a unique name. Match the field order in\n    // the schema, Pack and Unpack. Each bool takes one byte on the wire.\n    static constexpr std::string_view GetTypeName() { return \"@Name@Inputs\"; }\n    static constexpr std::size_t GetSize() { return 2; }\n    static constexpr std::string_view GetSchema() { return \"bool entryBlocked;bool exitBlocked\"; }\n    static void Pack(std::span<std::uint8_t> bytes, const @Name@_sensor::Inputs& value) {\n        wpi::util::PackStruct(bytes.subspan<0, 1>(), value.entryBlocked);\n        wpi::util::PackStruct(bytes.subspan<1, 1>(), value.exitBlocked);\n    }\n    static @Name@_sensor::Inputs Unpack(std::span<const std::uint8_t> bytes) {\n        return {wpi::util::UnpackStruct<bool>(bytes.subspan<0, 1>()),\n                wpi::util::UnpackStruct<bool>(bytes.subspan<1, 1>())};\n    }\n};\n\nnamespace @Name@_sensor {\n// Both devices promise to fill the same snapshot, so the robot code below\n// doesn't need separate versions for practice on a laptop and on the robot.\nstruct IO {\n    virtual ~IO() = default;\n    virtual void UpdateInputs(Inputs& out) const = 0;\n};\n\nclass @Name@Subsystem final : public wpi::cmd::SubsystemBase {\npublic:\n    @Name@Subsystem();\n    void SetSimInputs(Inputs value);\n    void Periodic() override;\n    const Inputs& GetInputs() const { return inputs; }\nprivate:\n    std::unique_ptr<IO> device;\n    Inputs inputs;\n    // EDIT HERE: choose a different folder for each device. Keep the leading /.\n    chargerlib::StructLogger<Inputs> logger{\"/Subsystems/@Name@/Inputs\"};\n};\n}  // namespace @Name@_sensor\n",
+    "source": "#include \"subsystems/@Name@Subsystem.hpp\"\n\n#include \"wpi/framework/RobotBase.hpp\"\n#include \"wpi/hardware/discrete/DigitalInput.hpp\"\n\nnamespace @Name@_sensor {\nclass Real final : public IO {\npublic:\n    void UpdateInputs(Inputs& out) const override {\n        // EDIT HERE: replace with your device reads. These switches read false\n        // when blocked, so ! turns each reading into a positive answer.\n        out = {!entry.Get(), !exitSwitch.Get()};\n    }\nprivate:\n    wpi::DigitalInput entry{0}, exitSwitch{1}; // EDIT HERE: digital ports, not CAN IDs\n};\n\nclass Sim final : public IO {\npublic:\n    // Tests control the pretend switches without opening any hardware ports.\n    void Set(Inputs value) { sample = value; }\n    void UpdateInputs(Inputs& out) const override { out = sample; }\nprivate:\n    Inputs sample;\n};\n\n@Name@Subsystem::@Name@Subsystem() {\n    if (wpi::RobotBase::IsReal()) device = std::make_unique<Real>();\n    else device = std::make_unique<Sim>();\n}\n\nvoid @Name@Subsystem::SetSimInputs(Inputs value) {\n    if (!wpi::RobotBase::IsReal()) static_cast<Sim&>(*device).Set(value);\n}\n\nvoid @Name@Subsystem::Periodic() {\n    device->UpdateInputs(inputs); // Read once so decisions and logs agree.\n    logger.Log(inputs); // Sends this snapshot to NetworkTables and the log file.\n}\n}  // namespace @Name@_sensor\n",
+    "test": "#include \"subsystems/@Name@Subsystem.hpp\"\n#include \"SubsystemTelemetry.hpp\"\n#include <catch2/catch_test_macros.hpp>\n\nTEST_CASE(\"@Name@: desktop startup\", \"[generated]\") {\n    using Subject = @Name@_sensor::@Name@Subsystem;\n    robot::RegisterSubsystemTelemetry(\"/@Name@\");\n    Subject subject;\n    subject.SetSimInputs({true, false});\n    subject.Periodic();\n    CHECK(subject.GetInputs().entryBlocked);\n}\n",
+    "wiring": "// RobotContainer.hpp - includes\n#include \"subsystems/@Name@Subsystem.hpp\"\n// Below batterySim\n@Name@_sensor::@Name@Subsystem @member@Subsystem;\n// RobotContainer.cpp - ConfigureBindings(), below auto teleop\n@member@Subsystem.SetName(\"@Name@\");\n"
+  },
+  "vision": {
+    "header": "#pragma once\n\n// Starter 5: one independent filter per camera. No drivetrain hardware belongs here.\n#include <array>\n#include <vector>\n#include \"chargerlib/core/LimelightVisionIOSim.hpp\"\n#include <functional>\n#include <memory>\n#include <string>\n#include \"chargerlib/core/ConnectionAlertMonitor.hpp\"\n#include \"chargerlib/core/StructLogger.hpp\"\n#include \"chargerlib/core/VisionPoseFilter.hpp\"\n#include \"wpi/commands2/SubsystemBase.hpp\"\n\nnamespace subsystems {\nclass @Name@Subsystem final : public wpi::cmd::SubsystemBase {\npublic:\n    struct Motion {\n        wpi::math::Pose2d pose;\n        wpi::units::turns_per_second_t yawRate;\n    };\n    using Supplier = std::function<Motion()>;\n    using Consumer = std::function<void(const wpi::math::Pose2d&, wpi::units::second_t,\n                                        const std::array<double, 3>&)>;\n    using Clock = std::function<wpi::units::second_t()>;\n    static wpi::units::second_t NtNow();\n    static constexpr auto cameraName = \"limelight-front\"; // EDIT HERE: match the NT table.\n\n    struct CameraConfig {\n        std::string name;\n        chargerlib::CameraSimConfig simulation{};\n    };\n    @Name@Subsystem(Supplier motion, Consumer accept, std::vector<CameraConfig> configs,\n                           Clock now = NtNow);\n    ~@Name@Subsystem() override;\n\n    // RobotContainer: declare after drivetrain. Preserve image age in Phoenix time.\n    // using Vision = subsystems::@Name@Subsystem;\n    // Vision vision{[this] { auto s = drivetrain.GetState(); return Vision::Motion{s.Pose, s.Velocity.omega}; },\n    //     [this](auto pose, auto time, auto noise) {\n    //         auto age = Vision::NtNow() - time;\n    //         drivetrain.AddVisionMeasurement(pose, ctre::phoenix6::utils::GetCurrentTime() - age, noise); }};\n    @Name@Subsystem(Supplier motion, Consumer accept, std::string name = cameraName);\n    @Name@Subsystem(std::unique_ptr<chargerlib::VisionIO> camera, Supplier motion,\n                           Consumer accept, Clock now = NtNow, std::string name = cameraName);\n    void Periodic() override;\n    bool DisconnectAlert(std::size_t index = 0) const;\n\nprivate:\n    struct Camera;\n    void AddCamera(std::string name, std::unique_ptr<chargerlib::VisionIO> io,\n                   chargerlib::LimelightVisionIOSim* sim = nullptr);\n    Supplier readMotion;\n    Consumer addPose;\n    Clock clockNow;\n    chargerlib::ConnectionAlertMonitor alerts;\n    std::vector<std::unique_ptr<Camera>> cameras;\n};\n}  // namespace subsystems\n",
+    "source": "#include \"subsystems/@Name@Subsystem.hpp\"\n\n#include <stdexcept>\n#include <utility>\n#include \"wpi/framework/RobotBase.hpp\"\n#include \"SubsystemTelemetry.hpp\"\n#include \"wpi/nt/ntcore_cpp.hpp\"\n\nnamespace subsystems {\nnamespace {\nusing namespace wpi::units::literals;\n// EDIT HERE: example bounds only. Use the season's blue-origin field dimensions.\nconst chargerlib::VisionPoseFilterConfig field{\n    .maxX = 17_m, .maxY = 9_m, .allowMegaTag1Fallback = false};\n\nstd::string_view ReasonName(chargerlib::VisionRejectReason reason) {\n    using enum chargerlib::VisionRejectReason;\n    switch (reason) {\n        case None: return \"None\";\n        case Disconnected: return \"Disconnected\";\n        case NoTags: return \"NoTags\";\n        case NonFinite: return \"NonFinite\";\n        case InvalidTimestamp: return \"InvalidTimestamp\";\n        case FutureTimestamp: return \"FutureTimestamp\";\n        case StaleTimestamp: return \"StaleTimestamp\";\n        case DuplicateTimestamp: return \"DuplicateTimestamp\";\n        case OutOfOrderTimestamp: return \"OutOfOrderTimestamp\";\n        case OutOfBounds: return \"OutOfBounds\";\n        case ExcessiveYawRate: return \"ExcessiveYawRate\";\n        case InvalidDistance: return \"InvalidDistance\";\n        case TooFarSingleTag: return \"TooFarSingleTag\";\n        case TooFarMultiTag: return \"TooFarMultiTag\";\n        case TagAreaTooSmall: return \"TagAreaTooSmall\";\n        case MissingAmbiguity: return \"MissingAmbiguity\";\n        case HighAmbiguity: return \"HighAmbiguity\";\n        case InsufficientTagsForHeading: return \"InsufficientTagsForHeading\";\n        case MalformedMegaTag2: return \"MalformedMegaTag2\";\n    }\n    return \"Unknown\";\n}\n}  // namespace\n\nwpi::units::second_t @Name@Subsystem::NtNow() {\n    // Alpha 8 NT timestamps are nanoseconds, just like LimelightVisionIO's clock.\n    return wpi::units::second_t{static_cast<double>(wpi::nt::Now()) * 1e-9};\n}\n\nstruct @Name@Subsystem::Camera {\n    std::string name, root;\n    std::unique_ptr<chargerlib::VisionIO> io;\n    chargerlib::LimelightVisionIOSim* sim;\n    chargerlib::VisionPoseFilter filter{field};\n    chargerlib::StructLogger<chargerlib::VisionInputs> inputsLog{root + \"/Inputs\"};\n    chargerlib::StructLogger<wpi::math::Pose2d> poseLog{root + \"/FilteredPose\"};\n\n    Camera(std::string label, std::unique_ptr<chargerlib::VisionIO> device,\n           chargerlib::LimelightVisionIOSim* model)\n        : name{std::move(label)}, root{\"/Subsystems/@Name@/\" + name}, io{std::move(device)}, sim{model} {}\n};\n\n@Name@Subsystem::~@Name@Subsystem() = default;\n\n@Name@Subsystem::@Name@Subsystem(Supplier motion, Consumer accept, std::string name)\n    : @Name@Subsystem{std::move(motion), std::move(accept), std::vector<CameraConfig>{{name}}} {}\n\n@Name@Subsystem::@Name@Subsystem(Supplier motion, Consumer accept,\n        std::vector<CameraConfig> configs, Clock now)\n    : readMotion{std::move(motion)}, addPose{std::move(accept)}, clockNow{std::move(now)} {\n    if (configs.empty()) throw std::invalid_argument{\"Vision requires at least one camera\"};\n    for (const auto& config : configs) {\n        if (wpi::RobotBase::IsReal()) {\n            AddCamera(config.name, std::make_unique<chargerlib::LimelightVisionIO>(config.name));\n        } else {\n            // EDIT HERE: sample blue-origin targets visible from the starting pose.\n            const std::vector<chargerlib::VisionTag> tags{\n                {1, {2_m, 0.25_m, 0.4_m, {}}}, {2, {2_m, 1_m, 0.4_m, {}}},\n                {3, {5_m, 2_m, 0.4_m, {}}}, {4, {5_m, 3_m, 0.4_m, {}}}};\n            auto model = std::make_unique<chargerlib::LimelightVisionIOSim>(tags, config.simulation);\n            auto* sim = model.get();\n            AddCamera(config.name, std::move(model), sim);\n        }\n    }\n}\n\n@Name@Subsystem::@Name@Subsystem(std::unique_ptr<chargerlib::VisionIO> camera,\n        Supplier motion, Consumer accept, Clock now, std::string name)\n    : readMotion{std::move(motion)}, addPose{std::move(accept)}, clockNow{std::move(now)} {\n    AddCamera(std::move(name), std::move(camera));\n}\n\nvoid @Name@Subsystem::AddCamera(std::string name, std::unique_ptr<chargerlib::VisionIO> io,\n                                       chargerlib::LimelightVisionIOSim* sim) {\n    if (!io || !readMotion || !addPose || !clockNow || name.empty() || name.contains('/')) {\n        throw std::invalid_argument{\"Vision needs a named camera, motion, pose consumer and clock\"};\n    }\n    for (const auto& camera : cameras) {\n        if (camera->name == name) throw std::invalid_argument{\"Duplicate camera\"};\n    }\n    cameras.push_back(std::make_unique<Camera>(std::move(name), std::move(io), sim));\n    robot::RegisterSubsystemTelemetry(cameras.back()->root);\n}\n\nbool @Name@Subsystem::DisconnectAlert(std::size_t index) const {\n    return alerts.IsActive(cameras.at(index)->name);\n}\n\nvoid @Name@Subsystem::Periodic() {\n    using wpi::telemetry::Log;\n    const auto motion = readMotion();\n    const auto now = clockNow();\n    const wpi::units::turn_t yaw{motion.pose.Rotation().Radians()};\n    for (const auto& camera : cameras) {\n        if (camera->sim) camera->sim->Update(motion.pose, now);\n        camera->io->SetRobotOrientation(yaw, motion.yawRate);\n        chargerlib::VisionInputs inputs;\n        camera->io->UpdateInputs(inputs);\n        alerts.Update(camera->name, inputs.connected);\n        const auto result = camera->filter.Evaluate(inputs, motion.yawRate,\n            chargerlib::VisionFilterMode::EnabledTracking, now);\n        camera->inputsLog.Log(inputs);\n        Log(camera->root + \"/YawTurns\", yaw.value());\n        Log(camera->root + \"/YawTurnsPerSecond\", motion.yawRate.value());\n        Log(camera->root + \"/Connected\", inputs.connected);\n        Log(camera->root + \"/TagCount\", inputs.megaTag2.tagCount);\n        Log(camera->root + \"/Accepted\", result.measurement.has_value());\n        Log(camera->root + \"/RejectionReason\", ReasonName(result.reason));\n        // Leave the last good pose on the field rather than drawing a fake origin.\n        if (!result.measurement) continue;\n        const auto& m = *result.measurement;\n        camera->poseLog.Log(m.pose);\n        Log(camera->root + \"/CaptureSeconds\", m.timestamp.value());\n        Log(camera->root + \"/XYStdDevMeters\", m.xyStdDev);\n        Log(camera->root + \"/ThetaStdDevRadians\", m.thetaStdDev);\n        addPose(m.pose, m.timestamp, {m.xyStdDev, m.xyStdDev, m.thetaStdDev});\n    }\n}\n}  // namespace subsystems\n",
+    "test": "#include \"subsystems/@Name@Subsystem.hpp\"\n#include \"SubsystemTelemetry.hpp\"\n#include <catch2/catch_test_macros.hpp>\n\nTEST_CASE(\"@Name@: desktop startup\", \"[generated]\") {\n    using Subject = subsystems::@Name@Subsystem;\n    robot::RegisterSubsystemTelemetry(\"/@Name@\");\n    int accepted = 0;\n    Subject subject{[] { return Subject::Motion{}; }, [&](auto, auto, auto) { ++accepted; },\n        std::vector<Subject::CameraConfig>{{\"front\"}}, [] { return wpi::units::second_t{10}; }};\n    subject.Periodic();\n    CHECK(accepted == 1);\n}\n",
+    "wiring": "// RobotContainer.hpp - includes\n#include \"subsystems/@Name@Subsystem.hpp\"\n// Below batterySim\nusing @Name@Camera = subsystems::@Name@Subsystem; @Name@Camera @member@Subsystem{[this] { auto s = drivetrain.GetState(); return @Name@Camera::Motion{s.Pose, s.Velocity.omega}; }, [this](auto pose, auto time, auto noise) { drivetrain.AddVisionMeasurement(pose, ctre::phoenix6::utils::GetCurrentTime() - (@Name@Camera::NtNow() - time), noise); }};\n// RobotContainer.cpp - ConfigureBindings(), below auto teleop\n@member@Subsystem.SetName(\"@Name@\");\n"
+  },
+  "superstructure": {
+    "header": "#pragma once\n\n// Starter 4: buttons ask for an outcome. Only this class decides when it's safe.\n#include <string_view>\n#include \"subsystems/@Name@RollerSubsystem.hpp\"\n#include \"subsystems/@Name@ArmSubsystem.hpp\"\n\nnamespace subsystems {\nclass @Name@Subsystem final : public wpi::cmd::SubsystemBase {\npublic:\n    // EDIT HERE: add a request, then the steps needed to carry it out.\n    enum class WantedState { kIdle, kIntake, kScore, kManualFeed };\n    enum class SystemState { kIdle, kIntaking, kPreparingToScore, kScoring, kManualFeeding };\n    static std::string_view ToString(WantedState value);\n    static std::string_view ToString(SystemState value);\n\n    @Name@Subsystem(@Name@RollerSubsystem& roller, @Name@ArmSubsystem& arm);\n    void Periodic() override;\n    wpi::cmd::CommandPtr RequestStateCommand(WantedState request);\n    wpi::cmd::CommandPtr ScoreWhenReadyCommand();\n\n    WantedState Wanted() const { return wantedState; }\n    SystemState State() const { return systemState; }\n    std::string_view BlockingReason() const { return blockingReason; }\n\nprivate:\n    void Request(WantedState request);\n    void Transition(SystemState next, std::string_view reason = \"None\");\n    @Name@RollerSubsystem& intake;\n    @Name@ArmSubsystem& pivot;\n    WantedState wantedState = WantedState::kIdle;\n    SystemState systemState = SystemState::kIdle;\n    std::string_view blockingReason = \"None\";\n};\n}  // namespace subsystems",
+    "source": "#include \"subsystems/@Name@Subsystem.hpp\"\n\n#include <format>\n#include \"SubsystemTelemetry.hpp\"\n#include \"wpi/commands2/Commands.hpp\"\n#include \"wpi/driverstation/RobotState.hpp\"\n\nnamespace subsystems {\nusing wpi::telemetry::Log;\n\n@Name@Subsystem::@Name@Subsystem(\n        @Name@RollerSubsystem& roller, @Name@ArmSubsystem& arm) : intake{roller}, pivot{arm} {\n    robot::RegisterSubsystemTelemetry(\"/Subsystems/@Name@\");\n}\n\nstd::string_view @Name@Subsystem::ToString(WantedState value) {\n    switch (value) {\n        case WantedState::kIdle: return \"Idle\";\n        case WantedState::kIntake: return \"Intake\";\n        case WantedState::kScore: return \"Score\";\n        case WantedState::kManualFeed: return \"ManualFeed\";\n    }\n    return \"Unknown\";\n}\n\nstd::string_view @Name@Subsystem::ToString(SystemState value) {\n    switch (value) {\n        case SystemState::kIdle: return \"Idle\";\n        case SystemState::kIntaking: return \"Intaking\";\n        case SystemState::kPreparingToScore: return \"PreparingToScore\";\n        case SystemState::kScoring: return \"Scoring\";\n        case SystemState::kManualFeeding: return \"ManualFeeding\";\n    }\n    return \"Unknown\";\n}\n\nvoid @Name@Subsystem::Request(WantedState request) {\n    if (wpi::RobotState::IsDisabled()) request = WantedState::kIdle;\n    if (request == wantedState) return;\n    Log(\"/Subsystems/@Name@/WantedTransition\",\n        std::format(\"{} -> {}\", ToString(wantedState), ToString(request)));\n    wantedState = request;\n}\n\nvoid @Name@Subsystem::Transition(SystemState next, std::string_view reason) {\n    if (next != systemState) {\n        Log(\"/Subsystems/@Name@/SystemTransition\",\n            std::format(\"{} -> {}\", ToString(systemState), ToString(next)));\n    }\n    systemState = next;\n    blockingReason = reason;\n}\n\nvoid @Name@Subsystem::Periodic() {\n    constexpr wpi::units::turn_t scoreAngle{0.15}; // EDIT HERE: inside the pivot's limits.\n    const bool disabled = wpi::RobotState::IsDisabled();\n    if (disabled) Request(WantedState::kIdle); // Never resume an old auto request.\n    switch (wantedState) {\n        case WantedState::kIdle:\n            intake.Stop();\n            pivot.Stop();\n            Transition(SystemState::kIdle, disabled ? \"Disabled\" : \"None\");\n            break;\n        case WantedState::kIntake:\n            pivot.SetGoal(@Name@ArmSubsystem::stowAngle);\n            intake.RunIntake();\n            Transition(SystemState::kIntaking);\n            break;\n        case WantedState::kScore:\n            if (!pivot.IsCalibrated()) {\n                intake.Stop();\n                pivot.Stop();\n                Transition(SystemState::kPreparingToScore, \"PivotNotCalibrated\");\n                break;\n            }\n            pivot.SetGoal(scoreAngle);\n            // The last sample might still say 'at goal' for the parked angle.\n            if (pivot.State().goalPosition == scoreAngle && pivot.State().atGoal) {\n                intake.RunIntake();\n                Transition(SystemState::kScoring);\n            } else {\n                intake.Stop();\n                Transition(SystemState::kPreparingToScore, \"WaitingForPivot\");\n            }\n            break;\n        case WantedState::kManualFeed:\n            // Explicit override: feed without moving the arm or waiting for it.\n            pivot.Stop();\n            intake.RunIntake();\n            Transition(SystemState::kManualFeeding);\n            break;\n    }\n    Log(\"/Subsystems/@Name@/WantedState\", ToString(wantedState));\n    Log(\"/Subsystems/@Name@/SystemState\", ToString(systemState));\n    Log(\"/Subsystems/@Name@/AtGoal\", pivot.State().atGoal);\n    Log(\"/Subsystems/@Name@/BlockingReason\", blockingReason);\n}\n\n// Reserve all three together. Release or interrupt cuts power immediately.\nwpi::cmd::CommandPtr @Name@Subsystem::RequestStateCommand(WantedState request) {\n    return wpi::cmd::StartEnd([this, request] {\n        Log(\"/Subsystems/@Name@/Action\", std::format(\"Start {}\", ToString(request)));\n        Request(request);\n    }, [this] {\n        Request(WantedState::kIdle);\n        Periodic();\n    }, {this, &intake, &pivot}).FinallyDo([](bool interrupted) {\n        Log(\"/Subsystems/@Name@/Action\", std::string_view{interrupted ? \"Interrupted\" : \"Completed\"});\n    });\n}\n\nwpi::cmd::CommandPtr @Name@Subsystem::ScoreWhenReadyCommand() {\n    return RequestStateCommand(WantedState::kScore);\n}\n}  // namespace subsystems",
+    "test": "#include \"subsystems/@Name@Subsystem.hpp\"\n#include \"SubsystemTelemetry.hpp\"\n#include <catch2/catch_test_macros.hpp>\n\nTEST_CASE(\"@Name@: desktop startup\", \"[generated]\") {\n    using Subject = subsystems::@Name@Subsystem;\n    robot::RegisterSubsystemTelemetry(\"/@Name@\");\n    chargerlib::BatterySimManager batterySim;\n    subsystems::@Name@RollerSubsystem @member@SubsystemRoller{batterySim}; subsystems::@Name@ArmSubsystem @member@SubsystemArm{batterySim};\n    Subject subject{@member@SubsystemRoller, @member@SubsystemArm};\n    subject.Periodic();\n    CHECK(subject.State() == Subject::SystemState::kIdle);\n}\n",
+    "wiring": "// RobotContainer.hpp - includes\n#include \"subsystems/@Name@Subsystem.hpp\"\n// Below batterySim\nsubsystems::@Name@RollerSubsystem @member@SubsystemRoller{batterySim}; subsystems::@Name@ArmSubsystem @member@SubsystemArm{batterySim}; subsystems::@Name@Subsystem @member@Subsystem{@member@SubsystemRoller, @member@SubsystemArm};\n// RobotContainer.cpp - ConfigureBindings(), below auto teleop\n(teleop && joystick.RightBumper()).WhileTrue(@member@Subsystem.ScoreWhenReadyCommand());\n"
+  },
+  "turret": {
+    "header": "#pragma once\n\n#include <memory>\n#include \"RobotComponent.hpp\"\n#include \"chargerlib/core/AbsoluteEncoderIO.hpp\"\n#include \"chargerlib/core/EasyCRT.hpp\"\n#include \"chargerlib/core/MotorIOSim.hpp\"\n#include \"chargerlib/mechanisms/TurretMechanism.hpp\"\n#include \"wpi/commands2/SubsystemBase.hpp\"\n#include \"wpi/commands2/CommandPtr.hpp\"\n#include \"wpi/smartdashboard/Mechanism2d.hpp\"\n#include \"wpi/smartdashboard/MechanismLigament2d.hpp\"\n\nnamespace subsystems {\n// Starter 7: a rotating platform with a cable travel limit and two absolute pinions.\nclass @Name@Subsystem final : public wpi::cmd::SubsystemBase {\npublic:\n    explicit @Name@Subsystem(chargerlib::BatterySimManager& battery);\n    ~@Name@Subsystem() override;\n    void Periodic() override;\n    void SimulationPeriodic() override;\n    void SetSimConnected(bool connected);\n    bool IsCalibrated() const { return calibrated; }\n    const chargerlib::TurretState& State() const { return turret->GetState(); }\n    wpi::cmd::CommandPtr GoToAngleCommand(wpi::units::turn_t heading);\n\nprivate:\n    // EDIT HERE: configure both pinions to increase with positive output rotation.\n    static constexpr int common = 100, teethA = 19, teethB = 20;\n    static constexpr wpi::units::turn_t limit{0.75};\n    chargerlib::EasyCRT crt{common, teethA, teethB};\n    bool calibrated = false;\n    chargerlib::ConnectionAlertMonitor alerts;\n    chargerlib::StructLogger<chargerlib::AbsoluteEncoderInputs> logA{\"/Subsystems/@Name@/EncoderA\"};\n    chargerlib::StructLogger<chargerlib::AbsoluteEncoderInputs> logB{\"/Subsystems/@Name@/EncoderB\"};\n    robot::RobotComponent platform, tip;\n    wpi::Mechanism2d canvas{1, 1};\n    wpi::MechanismLigament2d* pointer;\n    std::unique_ptr<chargerlib::MotorIO> motor;\n    std::unique_ptr<chargerlib::AbsoluteEncoderIO> encoderA, encoderB;\n    chargerlib::MotorIOSim* sim = nullptr;\n    chargerlib::AbsoluteEncoderIOSim* simA = nullptr;\n    chargerlib::AbsoluteEncoderIOSim* simB = nullptr;\n    std::unique_ptr<chargerlib::TurretMechanism> turret;\n};\n}  // namespace subsystems",
+    "source": "#include \"subsystems/@Name@Subsystem.hpp\"\n\n#include <array>\n#include <cmath>\n#include \"SubsystemTelemetry.hpp\"\n#include \"chargerlib/vendors/ctre/CANcoderIO.hpp\"\n@include@\n#include <vector>\n#include \"wpi/driverstation/RobotState.hpp\"\n#include \"wpi/framework/RobotBase.hpp\"\n\nnamespace subsystems {\nusing namespace wpi::units::literals;\n\n@Name@Subsystem::@Name@Subsystem(chargerlib::BatterySimManager& battery) {\n    robot::RegisterSubsystemTelemetry(\"/Subsystems/@Name@\");\n    chargerlib::MotorConfig config{};\n    config.gearRatio = @ratio@;\n    config.position.kP = 24_V / 1_tr;\n    if (wpi::RobotBase::IsReal()) {\n@hardware@    } else {\n        motor = std::make_unique<chargerlib::MotorIOSim>(\n            wpi::math::DCMotor::@model@, 0.05_kg_sq_m, config, battery);\n        sim = static_cast<chargerlib::MotorIOSim*>(motor.get());\n        encoderA = std::make_unique<chargerlib::AbsoluteEncoderIOSim>();\n        encoderB = std::make_unique<chargerlib::AbsoluteEncoderIOSim>();\n        simA = static_cast<chargerlib::AbsoluteEncoderIOSim*>(encoderA.get());\n        simB = static_cast<chargerlib::AbsoluteEncoderIOSim*>(encoderB.get());\n        SetSimConnected(true);\n    }\n    turret = std::make_unique<chargerlib::TurretMechanism>(\n        *motor, chargerlib::TurretConfig{\"/Subsystems/@Name@\", -limit, limit});\n    pointer = canvas.GetRoot(\"Axis\", 0.5, 0.5)->Append<wpi::MechanismLigament2d>(\"Heading\", 0.4, 0_deg);\n}\n\n@Name@Subsystem::~@Name@Subsystem() = default;\n\nvoid @Name@Subsystem::Periodic() {\n    chargerlib::AbsoluteEncoderInputs a{}, b{};\n    encoderA->UpdateInputs(a);\n    encoderB->UpdateInputs(b);\n    logA.Log(a);\n    logB.Log(b);\n    alerts.Update(\"@Name@ encoder A\", a.connected);\n    alerts.Update(\"@Name@ encoder B\", b.connected);\n    // CRT verifies the unwrapped shaft; SetPosition is a motion request, NOT a zero setter.\n    chargerlib::MotorInputs shaft{};\n    motor->UpdateInputs(shaft);\n    const auto absolute = crt.Solve(a.absolutePosition, b.absolutePosition, -limit, limit);\n    const bool valid = a.connected && b.connected && shaft.connected && absolute &&\n        std::abs((*absolute - shaft.position).value()) <= 0.02 && std::isfinite(shaft.velocity.value());\n    if (valid != calibrated) {\n        wpi::telemetry::Log(\"/Subsystems/@Name@/Action\", std::string_view{valid ? \"Ready\" : \"Fault\"});\n        calibrated = valid;\n    }\n    if (!calibrated) turret->Stop();\n    turret->Periodic();\n    wpi::telemetry::Log(\"/Subsystems/@Name@/Calibrated\", calibrated);\n    if (absolute) wpi::telemetry::Log(\"/Subsystems/@Name@/AbsoluteTurns\", absolute->value());\n    const auto chain = [](wpi::units::turn_t yaw) {\n        using wpi::math::Transform3d;\n        const std::array links{\n            Transform3d{0_m, 0_m, 0.4_m, wpi::math::Rotation3d{0_rad, 0_rad, yaw}},\n            Transform3d{0.3_m, 0_m, 0_m, wpi::math::Rotation3d{}}};\n        return chargerlib::Robot3DPoseLogger::ComputeChain(links);\n    };\n    const auto measured = chain(shaft.position);\n    const auto target = chain(State().mode == chargerlib::TurretMode::Wrapped ? State().setpoint : shaft.position);\n    platform.Log(measured[0], target[0]);\n    tip.Log(measured[1], target[1]);\n    pointer->SetAngle(shaft.position);\n    wpi::telemetry::Log(\"@Name@\", canvas);\n}\n\nvoid @Name@Subsystem::SetSimConnected(bool connected) {\n    if (!sim) return;\n    simA->SetConnected(connected);\n    simB->SetConnected(connected);\n}\n\nvoid @Name@Subsystem::SimulationPeriodic() {\n    if (!sim) return;\n    sim->Step(20_ms);\n    chargerlib::MotorInputs shaft{};\n    sim->UpdateInputs(shaft);\n    simA->SetPosition(shaft.position * common / teethA);\n    simB->SetPosition(shaft.position * common / teethB);\n    simA->SetVelocity(shaft.velocity * common / teethA);\n    simB->SetVelocity(shaft.velocity * common / teethB);\n}\n\nwpi::cmd::CommandPtr @Name@Subsystem::GoToAngleCommand(wpi::units::turn_t heading) {\n    return StartEnd([this, heading] {\n        const bool ready = calibrated && !wpi::RobotState::IsDisabled() && std::isfinite(heading.value());\n        wpi::telemetry::Log(\"/Subsystems/@Name@/RequestedTurns\", heading.value());\n        wpi::telemetry::Log(\"/Subsystems/@Name@/Action\", std::string_view{ready ? \"Start\" : \"Rejected\"});\n        if (ready) turret->SetWrappedPosition(heading);\n        else turret->Stop();\n    }, [this] { turret->Stop(); }).FinallyDo([](bool interrupted) {\n        wpi::telemetry::Log(\"/Subsystems/@Name@/Action\", std::string_view{interrupted ? \"Interrupted\" : \"Completed\"});\n    });\n}\n}  // namespace subsystems",
+    "test": "#include \"subsystems/@Name@Subsystem.hpp\"\n#include \"SubsystemTelemetry.hpp\"\n#include <catch2/catch_test_macros.hpp>\n\nTEST_CASE(\"@Name@: desktop startup\", \"[generated]\") {\n    using Subject = subsystems::@Name@Subsystem;\n    robot::RegisterSubsystemTelemetry(\"/@Name@\");\n    chargerlib::BatterySimManager battery;\n    Subject subject{battery};\n    subject.Periodic();\n    CHECK(subject.IsCalibrated());\n}\n",
+    "wiring": "// RobotContainer.hpp - includes\n#include \"subsystems/@Name@Subsystem.hpp\"\n// Below batterySim\nsubsystems::@Name@Subsystem @member@Subsystem{batterySim};\n// RobotContainer.cpp - ConfigureBindings(), below auto teleop\n(teleop && joystick.RightBumper()).WhileTrue(@member@Subsystem.GoToAngleCommand(wpi::units::turn_t{0.1}));\n"
+  },
+  "flywheel": {
+    "header": "#pragma once\n\n// Starter 1: hold a button to spin a roller. Release it to cut power.\n#include <memory>\n\n#include \"chargerlib/core/ConnectionAlertMonitor.hpp\"\n#include \"chargerlib/core/MotorIOSim.hpp\"\n#include \"chargerlib/core/TunableNumber.hpp\"\n#include \"chargerlib/mechanisms/RollerMechanism.hpp\"\n#include \"wpi/commands2/CommandPtr.hpp\"\n#include \"wpi/commands2/SubsystemBase.hpp\"\n\nnamespace subsystems {\nclass @Name@Subsystem final : public wpi::cmd::SubsystemBase {\npublic:\n    explicit @Name@Subsystem(chargerlib::BatterySimManager& battery);\n    ~@Name@Subsystem() override;\n    void Periodic() override;\n    void SimulationPeriodic() override;\n\n    void Spin();\n    void Stop();\n    wpi::cmd::CommandPtr SpinCommand();\n    wpi::cmd::CommandPtr StopCommand();\n    const chargerlib::RollerState& State() const { return roller->GetState(); }\n    const chargerlib::MotorInputs& Inputs() const { return roller->GetInputs(); }\n\nprivate:\n    // EDIT HERE: start at 2 turns/sec. Enable live tuning only during practice.\n    static constexpr bool tuningEnabled = false;\n    chargerlib::TunableNumber speed{\"@Name@/TurnsPerSecond\", 2.0, tuningEnabled};\n    chargerlib::ConnectionAlertMonitor alerts;\n    // Declare the owner first so it outlives the roller that borrows it.\n    std::unique_ptr<chargerlib::MotorIO> motor;\n    chargerlib::MotorIOSim* sim = nullptr; // Same motor, not a second one.\n    std::unique_ptr<chargerlib::RollerMechanism> roller;\n};\n}  // namespace subsystems\n",
+    "source": "#include \"subsystems/@Name@Subsystem.hpp\"\n\n#include <algorithm>\n#include \"chargerlib/mechanisms/MechanismPresets.hpp\"\n@include@\n#include <vector>\n#include \"wpi/driverstation/RobotState.hpp\"\n#include \"wpi/framework/RobotBase.hpp\"\n\nnamespace subsystems {\n@Name@Subsystem::@Name@Subsystem(chargerlib::BatterySimManager& battery) {\n    using namespace wpi::units::literals;\n    // EDIT HERE: match the CAN ID, bus, direction and motor turns per roller turn.\n    chargerlib::MotorConfig config{};\n    config.gearRatio = @ratio@;\n    config.inverted = false;\n\n    // Speed is measured at the roller. Estimate the voltage needed for 1 turn/sec.\n    const auto model = wpi::math::DCMotor::@model@;\n    config.velocity.kV = model.Voltage({}, config.gearRatio * 1_tps) / 1_tps;\n    const auto preset = chargerlib::FlywheelPreset(config);\n    config = preset.motor;\n    if (wpi::RobotBase::IsReal()) {\n@hardware@    } else {\n        // SIM: the last argument registers live current. Robot updates the shared\n        // battery once per loop; don't register this motor a second time!\n        motor = std::make_unique<chargerlib::MotorIOSim>(model, 0.01_kg_sq_m, config, battery);\n        sim = static_cast<chargerlib::MotorIOSim*>(motor.get());\n    }\n    // Both paths now speak the same language. ChargerLib logs speed and target\n    // under this folder; the preset tolerance is how close counts as on speed.\n    roller = std::make_unique<chargerlib::RollerMechanism>(\n        *motor, preset.Roller(\"/Subsystems/@Name@\"));\n}\n\n@Name@Subsystem::~@Name@Subsystem() = default;\n\n// WPILib calls this every loop, even when no button is pressed.\nvoid @Name@Subsystem::Periodic() {\n    roller->Periodic();\n    alerts.Update(\"@Name@ motor\", Inputs().connected);\n}\n\nvoid @Name@Subsystem::SimulationPeriodic() {\n    using namespace wpi::units::literals;\n    if (sim) sim->Step(20_ms); // Advance the pretend motor by one robot loop.\n}\n\n// Read the knob every loop so practice changes take effect while spinning.\nvoid @Name@Subsystem::Spin() {\n    if (wpi::RobotState::IsDisabled()) return Stop();\n    roller->SetVelocity(wpi::units::turns_per_second_t{std::clamp(speed.Get(), 0.0, 5.0)});\n}\n\nvoid @Name@Subsystem::Stop() { roller->Stop(); }\n\n// RunEnd reserves this subsystem and stops it on release OR interruption.\nwpi::cmd::CommandPtr @Name@Subsystem::SpinCommand() {\n    return RunEnd([this] { Spin(); }, [this] { Stop(); });\n}\n\nwpi::cmd::CommandPtr @Name@Subsystem::StopCommand() {\n    return RunOnce([this] { Stop(); });\n}\n}  // namespace subsystems\n",
+    "test": "#include \"subsystems/@Name@Subsystem.hpp\"\n#include \"SubsystemTelemetry.hpp\"\n#include <catch2/catch_test_macros.hpp>\n\nTEST_CASE(\"@Name@: desktop startup\", \"[generated]\") {\n    using Subject = subsystems::@Name@Subsystem;\n    robot::RegisterSubsystemTelemetry(\"/@Name@\");\n    chargerlib::BatterySimManager battery;\n    Subject subject{battery};\n    subject.Periodic();\n    CHECK(subject.Inputs().connected);\n}\n",
+    "wiring": "// RobotContainer.hpp - includes\n#include \"subsystems/@Name@Subsystem.hpp\"\n// Below batterySim\nsubsystems::@Name@Subsystem @member@Subsystem{batterySim};\n// RobotContainer.cpp - ConfigureBindings(), below auto teleop\n(teleop && joystick.RightBumper()).WhileTrue(@member@Subsystem.SpinCommand());\n"
+  }
+};
+update();
+</script>
+</html>

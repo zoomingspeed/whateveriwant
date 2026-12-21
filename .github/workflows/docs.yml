@@ -1,0 +1,85 @@
+name: Robot documentation
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Doxygen
+        run: sudo apt-get update && sudo apt-get install -y doxygen
+      - name: Generate ChargerLib reference
+        working-directory: ChargerLib
+        run: |
+          mkdir -p build
+          # Older library pins have no Doxyfile. Use the same public inputs in CI.
+          if [ ! -f Doxyfile ]; then
+            cat > Doxyfile <<'EOF'
+          PROJECT_NAME = ChargerLib
+          INPUT = README.md include/chargerlib
+          USE_MDFILE_AS_MAINPAGE = README.md
+          RECURSIVE = YES
+          EXTRACT_ALL = YES
+          GENERATE_HTML = YES
+          GENERATE_LATEX = NO
+          GENERATE_TREEVIEW = YES
+          SEARCHENGINE = YES
+          HAVE_DOT = NO
+          OUTPUT_DIRECTORY = build/docs
+          EOF
+          fi
+          css="$RUNNER_TEMP/doxygen-awesome.css"
+          url=https://raw.githubusercontent.com/jothepro/doxygen-awesome-css/v2.3.4/doxygen-awesome.css
+          if curl -fsSL --max-time 20 "$url" -o "$css" && test -s "$css"; then
+            printf '\nHTML_EXTRA_STYLESHEET = "%s"\n' "$css" >> Doxyfile
+          else
+            echo 'Using the default Doxygen style.'
+          fi
+          doxygen Doxyfile
+          test -s build/docs/html/index.html
+      - name: Stage standalone tools
+        run: |
+          mkdir -p docs/public/api/include docs/public/generator
+          cp -R ChargerLib/build/docs/html/. docs/public/api/
+          cp -R ChargerLib/include/chargerlib docs/public/api/include/
+          cp tools/subsystem-generator.html docs/public/generator/index.html
+      - name: Build guides
+        working-directory: docs
+        run: |
+          npm install
+          npm run build
+          test -s .vitepress/dist/api/index.html
+          cmp ../tools/subsystem-generator.html .vitepress/dist/generator/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/.vitepress/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4

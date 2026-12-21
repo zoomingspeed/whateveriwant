@@ -1,0 +1,3 @@
+[submodule "libs/ChargerLib"]
+	path = ChargerLib
+	url = https://github.com/team7174/ChargerLib.git
