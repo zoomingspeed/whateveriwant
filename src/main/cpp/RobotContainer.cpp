@@ -124,6 +124,8 @@ void RobotContainer::ConfigureBindings()
         })
     );
 
+    (teleop && joystick.RightBumper()).WhileTrue(intakeSubsystem.ScoreWhenReadyCommand());
+
     // Run SysId routines when holding back (view)/start (menu) and X/Y.
     // Note that each routine should be run exactly once in a single log.
     (teleop && joystick.View() && joystick.Y()).WhileTrue(drivetrain.SysIdDynamic(wpi::cmd::sysid::Direction::FORWARD));

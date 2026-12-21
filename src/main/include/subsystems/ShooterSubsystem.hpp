@@ -1,0 +1,38 @@
+#pragma once
+
+// Starter 1: hold a button to spin a roller. Release it to cut power.
+#include <memory>
+
+#include "chargerlib/core/ConnectionAlertMonitor.hpp"
+#include "chargerlib/core/MotorIOSim.hpp"
+#include "chargerlib/core/TunableNumber.hpp"
+#include "chargerlib/mechanisms/RollerMechanism.hpp"
+#include "wpi/commands2/CommandPtr.hpp"
+#include "wpi/commands2/SubsystemBase.hpp"
+
+namespace subsystems {
+class ShooterSubsystem final : public wpi::cmd::SubsystemBase {
+public:
+    explicit ShooterSubsystem(chargerlib::BatterySimManager& battery);
+    ~ShooterSubsystem() override;
+    void Periodic() override;
+    void SimulationPeriodic() override;
+
+    void Spin();
+    void Stop();
+    wpi::cmd::CommandPtr SpinCommand();
+    wpi::cmd::CommandPtr StopCommand();
+    const chargerlib::RollerState& State() const { return roller->GetState(); }
+    const chargerlib::MotorInputs& Inputs() const { return roller->GetInputs(); }
+
+private:
+    // EDIT HERE: start at 2 turns/sec. Enable live tuning only during practice.
+    static constexpr bool tuningEnabled = false;
+    chargerlib::TunableNumber speed{"Shooter/TurnsPerSecond", 2.0, tuningEnabled};
+    chargerlib::ConnectionAlertMonitor alerts;
+    // Declare the owner first so it outlives the roller that borrows it.
+    std::unique_ptr<chargerlib::MotorIO> motor;
+    chargerlib::MotorIOSim* sim = nullptr; // Same motor, not a second one.
+    std::unique_ptr<chargerlib::RollerMechanism> roller;
+};
+}  // namespace subsystems

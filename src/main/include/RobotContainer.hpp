@@ -16,6 +16,8 @@
 #include "wpi/commands2/button/CommandXboxController.hpp"
 #include "subsystems/CommandSwerveDrivetrain.hpp"
 #include "SwerveTelemetry.hpp"
+#include "subsystems/ShooterSubsystem.hpp"
+#include "subsystems/IntakeSubsystem.hpp"
 
 class RobotContainer {
 private:
@@ -39,6 +41,7 @@ private:
 
 public:
     subsystems::CommandSwerveDrivetrain drivetrain{TunerConstants::CreateDrivetrain()};
+    
 
 private:
     chargerlib::BatterySimManager& batterySim;
@@ -47,6 +50,10 @@ private:
     chargerlib::SwerveDiagnosticsLogger diagnostics;
     wpi::units::second_t lastAcceleration{};
     // Declare subsystems here, e.g. subsystems::ExampleIntakeSubsystem intake{batterySim};
+    subsystems::IntakeRollerSubsystem intakeSubsystemRoller{batterySim}; 
+    subsystems::IntakeDeploySubsystem intakeSubsystemArm{batterySim}; 
+    subsystems::IntakeSubsystem intakeSubsystem{intakeSubsystemRoller, intakeSubsystemArm};
+    subsystems::ShooterSubsystem shooterSubsystem{batterySim};
 
     /* Path follower */
     std::map<std::string, std::unique_ptr<wpi::cmd::Command>> autos;
